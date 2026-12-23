@@ -1,6 +1,6 @@
 # 도화서 (圖畵署)
 
-조선 시대 그림을 맡아 그리던 관서에서 이름을 따왔습니다. Claude와 함께 만든 시각 작업물(three.js 애니메이션, 3D 모형, 디오라마)을 보관하는 저장소입니다. 참조 문서를 모으는 [규장각](https://github.com/neosdc/kyujanggak)과 짝을 이루고, 화면 보호기는 [screensaver](https://github.com/neosdc/screensaver)에서 따로 관리합니다.
+조선 시대 그림을 맡아 그리던 관서에서 이름을 따왔습니다. Claude와 함께 만든 시각 작업물(three.js 애니메이션, 3D 모형, 디오라마)을 보관하는 저장소입니다. 참조 문서를 모으는 [규장각](https://github.com/neosdc/kyujanggak)과 짝을 이루고, 화면 보호기는 [yeonghwadang](https://github.com/neosdc/yeonghwadang)에서 따로 관리합니다.
 
 ## 작업물
 
