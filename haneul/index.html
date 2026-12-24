@@ -211,9 +211,9 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
     const aspect = w / h;
     camera.aspect = aspect;
     if (!framed) {                               // 첫 화면: 선체 전체가 들어오는 거리에서 등각 방향으로 본다
-      const viewH = Math.max(74, 150 / aspect);
-      const dist = viewH / 2 / Math.tan(FOV * Math.PI / 360);
-      camera.position.copy(controls.target).addScaledVector(ISO_DIR, dist);
+      const f = fitShip();
+      controls.target.copy(f.target);
+      camera.position.copy(f.target).addScaledVector(ISO_DIR, f.dist);
       controls.update(); framed = true;
     }
     camera.updateProjectionMatrix();
@@ -284,6 +284,7 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
   const flames = [], rings = [], lightPulse = [], bubbles = [], doors = [], puffs = [];
   const sparks = [], armsAnim = [], hoverers = [], bobbers = [], swayers = [], lifters = [];
   const anims = [], turrets = [];                // 구획별 개별 애니메이션 함수, 포탑
+  const movers = new Set();                      // parts moved by hand-written code below; see mergeStatic()
   let scanner = null, drone = null, forkLift = null, cat = null;
   const pulsers = [];   // {mat, base, amp, speed, phase}
   const spinners = [];  // {obj, axis, speed}
@@ -1541,6 +1542,7 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
     const gantry = grp(3.0, 2.2, 6.8); box(0.16, 0.12, 2.5, mats.hazard, 0, 0, 0, gantry);
     const headG = grp(0, 0, 0, gantry); box(0.3, 0.35, 0.3, mats.dark, 0, -0.35, 0, headG); ball(0.06, glow(0xffa24a, 2), 0, -0.4, 0, headG, false);
     const part = box(1.3, 0.6, 1.3, M(0x9fb4c8), 3.0, 0.3, 6.8);
+    [gantry, headG, part].forEach(o => movers.add(o));
     anims.push(t => { gantry.position.x = 3.0 + Math.sin(t * 0.9) * 1.2; headG.position.z = Math.sin(t * 2.3) * 0.9; const k = 0.3 + ((t * 0.04) % 1) * 1.2; part.scale.y = k; part.position.y = 0.3 + 0.3 * k; });
     St(3.0, 4.6, PZ);
     box(2.4, 1.4, 1.4, mats.white, 8.8, 0, 8.3); box(1.4, 0.7, 0.04, glow(0x9fdcff, 0.5), 8.5, 0.5, 7.58, null, false);   // 절삭 가공기
@@ -1548,6 +1550,7 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
     St(8.8, 6.7, PZ);
     box(0.9, 0.6, 4.2, mats.steel, 11.0, 0, 4.0); box(0.7, 0.03, 4.0, mats.dark, 11.0, 0.6, 4.0, null, false);            // 컨베이어
     const parts = [0, 1, 2].map(i => box(0.4, 0.25, 0.4, cratePal[i], 11.0, 0.63, 4, null, false));
+    parts.forEach(o => movers.add(o));
     anims.push(t => parts.forEach((p, i) => { p.position.z = 2.2 + ((t * 0.3 + i * 1.2) % 3.6); }));
     St(10.0, 4.0, PX);
     [1.0, 1.95].forEach((x, i) => { const sp = cyl(0.42, 0.42, 0.3, M(i ? 0xe8873a : 0x4fb8c8), x, 0, 2.4); sp.rotation.x = Math.PI / 2; sp.position.y = 0.42; });   // 소재 스풀
@@ -1616,6 +1619,7 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
       ball(0.09, pulse(glow(i ? 0x7dffb0 : 0xff4a3d, 1.5), 1.2, 3), x, 1.45, 9.1, null, false);
     });
     const tp = torp(4.5, 0.72, 5.6); torp(7.5, 0.72, 5.8);
+    movers.add(tp);
     anims.push(t => { const u = (t * 0.07) % 1; tp.position.z = 5.6 + Math.min(1, u * 1.8) * 3.2; tp.visible = u < 0.8; });
     consoleUnit(St(6, 3.4, PZ), 2.4, 0xff8a5a, 0.95, 'bars');
     St(3.0, 5.0, NX); St(9.0, 5.0, PX); St(3.2, 8.0, PZ, { via: [[3.2, 3.0]] });
@@ -1647,21 +1651,23 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
   root = ship; off = 0; rot = 0;
 
   /* ---------- crew ---------- */
+  // duty: the compartment each one runs, then the one they help out in
   const CREW_DEFS = [
-    { suit: 0xe8873a, hair: 0x2b2018, skin: 0xe8b48c }, { suit: 0x3f7fd8, hair: 0x6b3a1e, skin: 0xc68a5e },
-    { suit: 0x4fae6a, hair: 0x111111, skin: 0xf0c8a0 }, { suit: 0xe8e4d8, hair: 0x8a5a2a, skin: 0x8a5a3c },
-    { suit: 0xd8c84f, hair: 0x1a1a1a, skin: 0xe8b48c }, { suit: 0xc8553d, hair: 0xd8d0c0, skin: 0xf0c8a0 },
-    { suit: 0x8a6fd8, hair: 0x3a2414, skin: 0xc68a5e }, { suit: 0x4fb8c8, hair: 0x111111, skin: 0x8a5a3c },
-    { suit: 0xe8873a, hair: 0xb5653f, skin: 0xf0c8a0 }, { suit: 0x3f7fd8, hair: 0x2b2018, skin: 0xe8b48c },
-    { suit: 0x4fae6a, hair: 0x6b3a1e, skin: 0xc68a5e }, { suit: 0xe8e4d8, hair: 0x111111, skin: 0xe8b48c },
-    { suit: 0xc8553d, hair: 0x2b2018, skin: 0x8a5a3c }, { suit: 0x8a6fd8, hair: 0xd8d0c0, skin: 0xf0c8a0 },
-    { suit: 0x4fb8c8, hair: 0x2b2018, skin: 0xe8b48c }, { suit: 0xd8c84f, hair: 0x6b3a1e, skin: 0xf0c8a0 }, { suit: 0x7a8a4a, hair: 0x111111, skin: 0xc68a5e },
-    { suit: 0x7a8a4a, hair: 0x8a5a2a, skin: 0xe8b48c }, { suit: 0x3f7fd8, hair: 0xd8d0c0, skin: 0x8a5a3c }, { suit: 0xe8873a, hair: 0x1a1a1a, skin: 0xf0c8a0 },
-    { robot: true, shell: 0x3fa7a0, eye: 0xffc46b }, { robot: true, shell: 0xe8873a, eye: 0x58d6ff }, { robot: true, shell: 0x8a6fd8, eye: 0x7dffb0 }, { robot: true, shell: 0xd8c84f, eye: 0x58d6ff },
-    { robot: true, shell: 0xc8553d, eye: 0x7dffb0 }, { robot: true, shell: 0x4f8fd8, eye: 0xffc46b }
+    { duty: ['bridge', 'briefing'], suit: 0xe8873a, hair: 0x2b2018, skin: 0xe8b48c }, { duty: ['cic', 'bridge'], suit: 0x3f7fd8, hair: 0x6b3a1e, skin: 0xc68a5e },
+    { duty: ['hydro', 'lifesup'], suit: 0x4fae6a, hair: 0x111111, skin: 0xf0c8a0 }, { duty: ['medbay', 'lab'], suit: 0xe8e4d8, hair: 0x8a5a2a, skin: 0x8a5a3c },
+    { duty: ['fab', 'maint'], suit: 0xd8c84f, hair: 0x1a1a1a, skin: 0xe8b48c }, { duty: ['armory', 'torpedo'], suit: 0xc8553d, hair: 0xd8d0c0, skin: 0xf0c8a0 },
+    { duty: ['lab', 'medbay'], suit: 0x8a6fd8, hair: 0x3a2414, skin: 0xc68a5e }, { duty: ['datacore', 'cic'], suit: 0x4fb8c8, hair: 0x111111, skin: 0x8a5a3c },
+    { duty: ['hangar', 'armory'], suit: 0xe8873a, hair: 0xb5653f, skin: 0xf0c8a0 }, { duty: ['bridge', 'cic'], suit: 0x3f7fd8, hair: 0x2b2018, skin: 0xe8b48c },
+    { duty: ['water', 'hydro'], suit: 0x4fae6a, hair: 0x6b3a1e, skin: 0xc68a5e }, { duty: ['lab', 'hydro'], suit: 0xe8e4d8, hair: 0x111111, skin: 0xe8b48c },
+    { duty: ['torpedo', 'armory'], suit: 0xc8553d, hair: 0x2b2018, skin: 0x8a5a3c }, { duty: ['security', 'briefing'], suit: 0x8a6fd8, hair: 0xd8d0c0, skin: 0xf0c8a0 },
+    { duty: ['lifesup', 'water'], suit: 0x4fb8c8, hair: 0x2b2018, skin: 0xe8b48c }, { duty: ['engine', 'fuel'], suit: 0xd8c84f, hair: 0x6b3a1e, skin: 0xf0c8a0 }, { duty: ['security', 'armory'], suit: 0x7a8a4a, hair: 0x111111, skin: 0xc68a5e },
+    { duty: ['hangar', 'briefing'], suit: 0x7a8a4a, hair: 0x8a5a2a, skin: 0xe8b48c }, { duty: ['maint', 'datacore'], suit: 0x3f7fd8, hair: 0xd8d0c0, skin: 0x8a5a3c }, { duty: ['engine', 'fuel'], suit: 0xe8873a, hair: 0x1a1a1a, skin: 0xf0c8a0 },
+    { duty: ['robotics', 'maint'], robot: true, shell: 0x3fa7a0, eye: 0xffc46b }, { duty: ['storage', 'fab'], robot: true, shell: 0xe8873a, eye: 0x58d6ff }, { duty: ['cargoB', 'robotics'], robot: true, shell: 0x8a6fd8, eye: 0x7dffb0 }, { duty: ['fuel', 'engine'], robot: true, shell: 0xd8c84f, eye: 0x58d6ff },
+    { duty: ['storage', 'hangar'], robot: true, shell: 0xc8553d, eye: 0x7dffb0 }, { duty: ['cargoB', 'fab'], robot: true, shell: 0x4f8fd8, eye: 0xffc46b }
   ];
   const allStations = Object.keys(ROOMS).reduce((a, k) => a.concat(ROOMS[k].stations), []);
   const crew = [];
+  const REST = { lounge: 1, mess: 1, gym: 1, quarters: 1, quartersB: 1, quartersC: 1 };
   const SPEED = 1.9;
   const crateMat = M(0xc9953f), eyeMat = M(0x1a1a22);
   const zCanvas = mkCanvas(64, 64);
@@ -1718,7 +1724,7 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
     const zz = new THREE.Sprite(new THREE.SpriteMaterial({ map: zTex, color: 0xcfe4ff, transparent: true, opacity: 0, depthWrite: false }));
     zz.scale.setScalar(0.4); ship.add(zz);
     const sc = robot ? 1.0 : 0.92 + rnd() * 0.12; g.scale.setScalar(sc);
-    return { g, fig, legs, arms, cargo, zz, robot, x: 0, z: 0, yaw: 0, targetYaw: 0, state: 'work', timer: 0, station: null,
+    return { duty: def.duty, g, fig, legs, arms, cargo, zz, robot, x: 0, z: 0, yaw: 0, targetYaw: 0, state: 'work', timer: 0, station: null,
              path: [], seg: 0, phase: rnd() * 6.28, speed: SPEED * (robot ? 0.8 : 0.9 + rnd() * 0.25), carry: false, figY: 0, figRx: 0 };
   }
 
@@ -1741,15 +1747,42 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
     pts.push([to.x, to.z]);
     return pts;
   }
-  function workTime(st) { return st.pose === 'lie' ? 14 + rnd() * 12 : st.pose === 'sit' ? 8 + rnd() * 9 : 5 + rnd() * 8; }
+  const span = (lo, hi) => lo + rnd() * (hi - lo);
+  function workTime(c) {
+    const st = c.station;
+    if (c.robot) return span(12, 26);
+    return st.pose === 'lie' ? span(35, 65) : st.pose === 'sit' ? span(26, 50) : st.pose === 'run' ? span(20, 34) : span(18, 40);
+  }
+  const canUse = (c, s) => !s.user && (c.robot ? s.pose === 'stand' : !s.robot);
+  const isRest = s => !!REST[s.room.id] || s.pose === 'lie';
+  const inRoom = id => ROOMS[id].stations.filter(s => !isRest(s));
+  const roomDist = {};                           // corridor distance between two compartments, worked out once per pair
+  function distBetween(A, B) {
+    const key = A.id + '>' + B.id;
+    if (roomDist[key] == null) {
+      const ids = navPath(A.node, B.node); let d = 0;
+      for (let i = 1; i < ids.length; i++) d += Math.hypot(NAV.nodes[ids[i]].x - NAV.nodes[ids[i - 1]].x, NAV.nodes[ids[i]].z - NAV.nodes[ids[i - 1]].z);
+      roomDist[key] = d;
+    }
+    return roomDist[key];
+  }
+  function pickNear(list, from) {                // random, but a nearby station is much more likely
+    const w = list.map(s => 1 / Math.pow(8 + distBetween(from, s.room), 2));
+    let u = rnd() * w.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < list.length; i++) { u -= w[i]; if (u <= 0) return list[i]; }
+    return list[list.length - 1];
+  }
   function chooseNext(c) {
-    // 휴머노이드 로봇은 서서 일하는 자리만 쓰고, 충전 포드는 로봇 전용이다
-    const free = allStations.filter(s => !s.user && (c.robot ? s.pose === 'stand' : !s.robot));
-    if (!free.length) { c.timer = 3; return; }
-    let pool = free.filter(s => s.room !== c.station.room);
-    if (!pool.length || rnd() > 0.85) pool = free;
-    if (c.robot && rnd() < 0.5) { const duty = pool.filter(s => s.robot || s.room.cargo); if (duty.length) pool = duty; }
-    const next = pick(pool), prev = c.station;
+    // Most of the time people stay in their own compartment, sometimes help next door, and take breaks nearby.
+    // Humanoid robots only use standing stations (charging pods are theirs alone) and run errands instead of resting.
+    const u = rnd(), here = c.station.room, usable = l => l.filter(s => canUse(c, s));
+    const own = () => usable(inRoom(c.duty[0])), help = () => usable(inRoom(c.duty[1]));
+    const away = () => usable(allStations).filter(s => s.room !== here && (c.robot ? !isRest(s) : isRest(s)));
+    const order = u < 0.62 ? [own, help, away] : u < 0.78 ? [help, own, away] : [away, own, help];
+    let pool = [];
+    for (let i = 0; i < order.length && !pool.length; i++) pool = order[i]();
+    if (!pool.length) { c.timer = 3; return; }
+    const next = pickNear(pool, here), prev = c.station;
     prev.user = null; next.user = c; c.station = next;
     c.path = buildPath(prev, next); c.seg = 0; c.state = 'walk';
     c.carry = !!prev.room.cargo && next.room !== prev.room && rnd() < (c.robot ? 0.95 : 0.75);
@@ -1758,8 +1791,8 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 
   CREW_DEFS.forEach((def, i) => {
     const c = makeCrew(def, i);
-    const st = pick(allStations.filter(s => !s.user && (c.robot ? s.pose === 'stand' : !s.robot)));
-    st.user = c; c.station = st; c.x = st.x; c.z = st.z; c.yaw = c.targetYaw = st.face; c.timer = 1 + rnd() * 9;
+    const st = pick(inRoom(def.duty[0]).filter(s => canUse(c, s)));
+    st.user = c; c.station = st; c.x = st.x; c.z = st.z; c.yaw = c.targetYaw = st.face; c.timer = span(2, 32);
     crew.push(c);
   });
 
@@ -1779,7 +1812,7 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
       legL = s * 0.7; legR = -s * 0.7; figY = Math.abs(Math.cos(c.phase)) * 0.04;
       if (c.carry) { armL = armR = -1.2; } else { armL = -s * 0.55; armR = s * 0.55; }
       if (c.seg >= c.path.length) {
-        c.state = 'work'; c.timer = workTime(c.station); c.targetYaw = c.station.face;
+        c.state = 'work'; c.timer = workTime(c); c.targetYaw = c.station.face;
         c.carry = false; c.cargo.visible = false;
       }
     } else {
@@ -1985,15 +2018,59 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
   ];
   SECTIONS.forEach(sec => sec[1].forEach(m => { META[m[0]] = { id: m[0], code: m[1], ko: m[2], r: m.slice(3) }; }));
   const CORRS = SEG_A.map(s => [s[0], s[1], -1.5, 1.5]).concat([[-14, 14, -12.5, -9.5], [-14, 14, 9.5, 12.5], [-17, -14, -12.5, 12.5], [14, 17, -12.5, 12.5]]);
-  const REST = { lounge: 1, mess: 1, gym: 1, quarters: 1, quartersB: 1, quartersC: 1 };
   function roomAt(x, z) { for (const id in META) { const r = META[id].r; if (x >= r[0] && x <= r[1] && z >= r[2] && z <= r[3]) return META[id]; } return null; }
 
   /* ---------- 카메라 이동 ---------- */
   const HOME = new THREE.Vector3(10, -2, 2), tmpV = new THREE.Vector3();
   let focus = null;
   const distFor = viewH => Math.min(controls.maxDistance, Math.max(controls.minDistance, viewH / 2 / Math.tan(FOV * Math.PI / 360)));
-  function focusOn(x, z, viewH, dir) { focus = { target: new THREE.Vector3(x, dir ? HOME.y : 0, z), dist: distFor(viewH), dir: dir || null }; }
-  function frameAll() { selectRoom(null); focusOn(HOME.x, HOME.z, Math.max(92, 195 / camera.aspect), ISO_DIR); }
+  function focusOn(x, z, viewH) { focus = { target: new THREE.Vector3(x, 0, z), dist: distFor(viewH), dir: null }; }
+  /* Fit the whole ship, seen from ISO_DIR, into the part of the stage the HUD panels leave free. */
+  const isoRight = new THREE.Vector3(1, 0, -1).normalize(), isoUp = new THREE.Vector3().crossVectors(ISO_DIR, isoRight);
+  const isoGround = new THREE.Vector3(-1, 0, -1).normalize();   // moving along this shifts the picture up without leaving the deck plane
+  let outline = [];                              // the few hull points that can touch the edge of that view
+  function findOutline(meshes) {
+    const dirs = [], best = [], b = new THREE.Box3(), p = new THREE.Vector3();
+    for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; dirs.push(isoRight.clone().multiplyScalar(Math.cos(a)).addScaledVector(isoUp, Math.sin(a))); best.push({ d: -Infinity, p: null }); }
+    const test = () => dirs.forEach((dir, i) => { const d = p.dot(dir); if (d > best[i].d) best[i] = { d, p: p.clone() }; });
+    meshes.forEach(m => {
+      b.setFromObject(m);
+      if (b.min.distanceTo(b.max) > 15) {        // box corners of the tapered hull would lie far outside it: use its vertices
+        const v = m.geometry.attributes.position;
+        for (let i = 0; i < v.count; i++) { p.fromBufferAttribute(v, i).applyMatrix4(m.matrixWorld); test(); }
+      } else for (let c = 0; c < 8; c++) { p.set(c & 1 ? b.max.x : b.min.x, c & 2 ? b.max.y : b.min.y, c & 4 ? b.max.z : b.min.z); test(); }
+    });
+    outline = best.map(o => o.p);
+  }
+  function freeAreas() {                         // candidate rectangles in pixels: left, top, right, bottom
+    const w = stage.clientWidth, h = stage.clientHeight, box = q => document.querySelector(q).getBoundingClientRect();
+    const plate = box('.plate'), ctl = box('.controls'), map = box('.mapbox'), stat = box('.status'), list = box('.rooms');
+    const bottom = Math.min(map.top, stat.top) - 12, side = list.width && list.width < w * 0.4 ? list.right : 0;
+    const areas = [[Math.max(plate.right, side) + 12, ctl.bottom + 12, w - 12, bottom], [side + 12, Math.max(plate.bottom, ctl.bottom) + 12, w - 12, bottom]]
+      .filter(a => a[2] - a[0] > 160 && a[3] - a[1] > 160);
+    return areas.length ? areas : [[12, 12, w - 12, h - 12]];
+  }
+  function fitShip() {
+    const w = stage.clientWidth || 800, h = stage.clientHeight || 600, tan = Math.tan(FOV * Math.PI / 360), q = new THREE.Vector3();
+    return freeAreas().map(a => {
+      const target = HOME.clone(); let dist = 500;
+      for (let it = 0; it < 12; it++) {
+        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+        outline.forEach(p => {
+          q.copy(p).sub(target);
+          const k = h / 2 / tan / (dist - q.dot(ISO_DIR)), x = w / 2 + q.dot(isoRight) * k, y = h / 2 - q.dot(isoUp) * k;
+          x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+        });
+        const px = 2 * tan * dist / h;           // world units per pixel at the target
+        target.addScaledVector(isoRight, ((x0 + x1) - (a[0] + a[2])) / 2 * px);
+        target.addScaledVector(isoGround, -((y0 + y1) - (a[1] + a[3])) / 2 * px / isoGround.dot(isoUp));
+        dist *= Math.max((x1 - x0) / (a[2] - a[0]), (y1 - y0) / (a[3] - a[1]));
+        dist = Math.min(controls.maxDistance, Math.max(controls.minDistance, dist));
+      }
+      return { target, dist, dir: ISO_DIR };
+    }).sort((a, b) => a.dist - b.dist)[0];
+  }
+  function frameAll() { selectRoom(null); focus = fitShip(); }
   controls.addEventListener('start', () => { focus = null; });
   function updateFocus(rdt) {
     if (!focus) return;
@@ -2087,7 +2164,8 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
   });
   function drawMap() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2), w = mm.clientWidth || 300, h = mm.clientHeight || 106;
-    if (mm.width !== Math.round(w * dpr)) { mm.width = Math.round(w * dpr); mm.height = Math.round(h * dpr); }
+    const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+    if (mm.width !== pw || mm.height !== ph) { mm.width = pw; mm.height = ph; }   // a canvas starts at 300x150, so check both sides
     const sx = w / (MM.x1 - MM.x0), sz = h / (MM.z1 - MM.z0), X = x => (x - MM.x0) * sx, Z = z => (z - MM.z0) * sz;
     const c = mctx; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
     c.fillStyle = 'rgba(154,162,191,.3)';
@@ -2199,6 +2277,72 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
     hudClock += rdt; if (hudClock >= 0.25) { hudClock = 0; updateHud(); }
     mapClock += rdt; if (mapClock >= 0.12) { mapClock = 0; drawMap(); }
   }
+
+  /* ---------- draw-call batching ----------
+     Parts that never move relative to each other are joined into one mesh per material: everything fixed to the
+     ship once, then the inside of each moving thing (a crew member's arm, a drone body) separately.
+     Anything that is moved, scaled, hidden or shown at runtime has to be in `movers`, or it will freeze in place. */
+  const addMover = o => { if (o) movers.add(o); };
+  [spinners, armsAnim.map(a => ({ obj: a.j1 })), armsAnim.map(a => ({ obj: a.j2 })), hoverers, swayers, lifters, walkers, extDrones, patrol].forEach(l => l.forEach(e => addMover(e.obj)));
+  [flames, rings, bubbles, puffs, bobbers].forEach(l => l.forEach(e => addMover(e.mesh)));
+  sparks.forEach(addMover); turrets.forEach(u => addMover(u.head)); doors.forEach(d => { addMover(d.a); addMover(d.b); });
+  crew.forEach(c => [c.g, c.fig, c.cargo].concat(c.legs, c.arms).forEach(addMover));
+  [scanner, drone, forkLift, forkLift.userData.fork, cat, cat.userData.tail, cat.userData.body, launcher, lTrail, selFrame].concat(selBars).forEach(addMover);
+
+  const animatedMats = new Set(pulsers.map(p => p.mat));
+  const matKey = m => animatedMats.has(m) ? m.uuid   // look-alike materials count as one unless their glow is animated
+    : [m.type, m.color.getHex(), m.emissive ? m.emissive.getHex() : '', m.emissiveIntensity, m.map ? m.map.uuid : '', m.side, m.blending, m.roughness, m.metalness].join();
+  function fixedMeshes(node) {                    // opaque meshes that move together with `node`
+    const out = [];
+    const visit = o => {
+      if (movers.has(o)) return;
+      if (o.isMesh && !o.isInstancedMesh && !Array.isArray(o.material) && !o.material.transparent) out.push(o);
+      o.children.forEach(visit);
+    };
+    node.children.forEach(visit);
+    return out;
+  }
+  function mergeUnder(node) {
+    const groups = new Map(), toNode = new THREE.Matrix4().copy(node.matrixWorld).invert();
+    fixedMeshes(node).filter(m => m.geometry.index).forEach(m => {
+      const key = [matKey(m.material), m.castShadow, m.receiveShadow].join('|');
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(m);
+    });
+    const p = new THREE.Vector3(), mat = new THREE.Matrix4(), nm = new THREE.Matrix3();
+    groups.forEach(list => {
+      if (list.length < 2) return;
+      const pos = [], nor = [], uv = [], idx = [];
+      list.forEach(m => {
+        const a = m.geometry.attributes, base = pos.length / 3, ix = m.geometry.index;
+        mat.multiplyMatrices(toNode, m.matrixWorld); nm.getNormalMatrix(mat);
+        for (let i = 0; i < a.position.count; i++) {
+          p.fromBufferAttribute(a.position, i).applyMatrix4(mat); pos.push(p.x, p.y, p.z);
+          p.fromBufferAttribute(a.normal, i).applyMatrix3(nm).normalize(); nor.push(p.x, p.y, p.z);
+          uv.push(a.uv.getX(i), a.uv.getY(i));
+        }
+        for (let i = 0; i < ix.count; i++) idx.push(base + ix.getX(i));
+      });
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setIndex(idx);
+      const merged = new THREE.Mesh(g, list[0].material);
+      merged.castShadow = list[0].castShadow; merged.receiveShadow = list[0].receiveShadow;
+      list.forEach(m => {
+        if (m.children.length) {                 // keep the children: swap the mesh for an empty group in the same place
+          const h = new THREE.Group(); h.position.copy(m.position); h.quaternion.copy(m.quaternion); h.scale.copy(m.scale);
+          m.children.slice().forEach(c => h.add(c)); m.parent.add(h);
+        }
+        m.parent.remove(m);
+      });
+      node.add(merged);
+    });
+  }
+  scene.updateMatrixWorld(true);
+  findOutline(fixedMeshes(ship));
+  [ship].concat(Array.from(movers)).forEach(mergeUnder);
 
   window.addEventListener('resize', resize);
   resize();
