@@ -15,6 +15,7 @@ GitHub Pages에서 바로 볼 수 있습니다: <https://neosdc.github.io/dohwas
 | [`haneul/`](haneul/) | 우주선 한울호 단면 3D 디오라마 (three.js) | [Pages](https://neosdc.github.io/dohwaseo/haneul/) |
 | [`bunker/`](bunker/) | 2층집 아래 생존주의자의 지하벙커 단면 3D 디오라마 (three.js) | [Pages](https://neosdc.github.io/dohwaseo/bunker/) |
 | [`station/`](station/) | 폐역 승강장과 자판기, 틸트시프트 단면 3D 디오라마 (three.js) | [Pages](https://neosdc.github.io/dohwaseo/station/) |
+| [`ramen/`](ramen/) | 비 오는 밤의 라멘 노점, 사이버펑크 누아르 단면 3D 디오라마 (three.js) | [Pages](https://neosdc.github.io/dohwaseo/ramen/) |
 
 ## 규칙
 
