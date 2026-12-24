@@ -29,9 +29,9 @@ body {
     radial-gradient(110% 100% at 15% 95%, var(--space-1) 0%, transparent 60%),
     var(--space-0);
 }
-#sky, #stage { position: fixed; inset: 0; }
-#sky { width: 100%; height: 100%; display: block; }
+#stage { position: fixed; inset: 0; }
 #stage canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+#stage canvas.over-crew { cursor: pointer; }
 #stage canvas:active { cursor: grabbing; }
 
 .hud {
@@ -39,7 +39,7 @@ body {
   display: grid; gap: 10px;
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: auto minmax(0, 1fr) auto;
-  grid-template-areas: "top top" "list ." "map status";
+  grid-template-areas: "top top" "list who" "map status";
   padding-block: calc(12px + env(safe-area-inset-top, 0px)) calc(12px + env(safe-area-inset-bottom, 0px));
   padding-left: max(16px, env(safe-area-inset-left, 0px));
   padding-right: max(16px, env(safe-area-inset-right, 0px));
@@ -104,7 +104,23 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .status dd { margin: 0; font-variant-numeric: tabular-nums; }
 .hint { margin: 8px 0 0; font-size: 11px; line-height: 1.5; color: var(--ink-dim); }
 
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.chips button { min-height: 26px; padding: 5px 8px; font: 400 11.5px/1.2 var(--font-body); letter-spacing: 0; }
+
+.who { grid-area: who; align-self: end; justify-self: end; width: 260px; max-width: 100%; padding: 10px 14px 12px 12px; font-size: 12.5px; }
+.who h2 { margin: 0; font: 700 17px/1.3 var(--font-body); }
+.who .role { margin: 0 0 6px; color: var(--signal); font-size: 12px; }
+.who dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 10px; }
+.who dt { color: var(--ink-dim); font-size: 11.5px; }
+.who dd { margin: 0; }
+.who .acts { display: flex; gap: 6px; margin-top: 10px; }
+.who .acts button:last-child { margin-left: auto; }
+
+.hud.compact .rooms, .hud.compact .mapbox, .hud.compact .status, .hud.compact #btnList, .hud.compact .plate .extra { display: none; }
+
 @media (max-width: 760px) {
+  .who { grid-area: map; justify-self: start; }
+  .hud.following .mapbox, .hud.following .status { display: none; }
   .hud { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "list" "map" "status"; gap: 8px; }
   .plate h1 { font-size: 20px; }
   .status { justify-self: start; padding: 6px 12px 6px 10px; }
@@ -120,7 +136,6 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 }
 </style>
 
-<canvas id="sky" aria-hidden="true"></canvas>
 <div id="stage" role="img" aria-label="우주선 한울호 내부를 내려다본 3D 디오라마. 조종실, 전투정보실, 격납고, 무기고, 엔진실 등 26개 구획을 승무원과 로봇, 드론이 오가고 함재기가 발진과 귀환을 반복한다."></div>
 
 <div class="hud">
@@ -129,7 +144,8 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
       <p class="code">ISV-07 · MAIN DECK</p>
       <h1>한울호</h1>
       <p class="meta"><span class="clock" id="clock">T+ 00:00:00</span> · <span id="spdTxt">1×</span></p>
-      <p class="meta">전장 190 m · 구획 26 · 승무원 20</p>
+      <p class="meta">항로 <span id="sector">–</span></p>
+      <p class="meta extra">전장 190 m · 구획 26 · 승무원 20</p>
     </div>
     <div class="controls panel" role="group" aria-label="시뮬레이션 제어">
       <div class="seg" role="group" aria-label="배속">
@@ -142,6 +158,7 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
       <button type="button" id="btnOrbit" aria-pressed="false">자동 회전</button>
       <button type="button" id="btnHome">전체 보기</button>
       <button type="button" id="btnList" aria-expanded="true" aria-controls="rooms">구획 목록</button>
+      <button type="button" id="btnCompact" aria-pressed="false">창 접기</button>
     </div>
   </div>
 
@@ -151,9 +168,24 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
   </nav>
 
   <div class="mapbox panel">
-    <p id="sel" class="sel">구획을 선택하면 그곳으로 이동합니다.</p>
+    <div id="sel" class="sel">구획이나 승무원을 누르면 그곳으로 이동합니다.</div>
     <canvas id="minimap" aria-label="갑판 미니맵. 누른 위치로 화면이 이동한다."></canvas>
   </div>
+
+  <section id="who" class="who panel" aria-label="선택한 승무원" hidden>
+    <h2 id="whoName"></h2>
+    <p class="role" id="whoRole"></p>
+    <dl>
+      <dt>담당</dt><dd id="whoDuty"></dd>
+      <dt>위치</dt><dd id="whoPlace"></dd>
+      <dt>지금</dt><dd id="whoAct"></dd>
+    </dl>
+    <div class="acts">
+      <button type="button" id="whoPrev" aria-label="이전 승무원">‹</button>
+      <button type="button" id="whoNext" aria-label="다음 승무원">›</button>
+      <button type="button" id="whoStop">따라가기 끝</button>
+    </div>
+  </section>
 
   <div class="status panel">
     <dl>
@@ -162,7 +194,7 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
       <dt>함재기</dt><dd id="stWing">–</dd>
       <dt>성능</dt><dd id="stFps">–</dd>
     </dl>
-    <p class="hint">드래그 회전 · 휠 확대 · 우클릭 드래그 이동 · 더블클릭 구획 선택<br>Space 일시정지 · 1–4 배속 · O 자동 회전 · R 전체 보기 · Esc 선택 해제</p>
+    <p class="hint">드래그 회전 · 휠 확대 · 우클릭 드래그 이동 · 승무원 클릭 따라가기 · 더블클릭 구획 선택<br>Space 일시정지 · 1–4 배속 · O 자동 회전 · R 전체 보기 · C 다음 승무원 · H 창 접기 · Esc 선택 해제</p>
   </div>
 </div>
 <p id="fallback" hidden>3D 화면을 시작하지 못했습니다. WebGL을 지원하는 브라우저에서 다시 열어 주세요.</p>
@@ -177,9 +209,10 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
   if (!window.THREE || !THREE.OrbitControls) { fail(); return; }
 
   let renderer;
-  try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); }
+  try { renderer = new THREE.WebGLRenderer({ antialias: true }); }
   catch (e) { fail(); return; }
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.autoClear = false;                    // each frame draws the sky first, then the ship over it
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;        // 그림자 맵은 두 프레임에 한 번만 갱신한다
@@ -193,7 +226,8 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
   const FOV = 20;                                // 좁은 화각의 원근 카메라: 등각 느낌은 유지하고 약한 원근만 준다
   const camera = new THREE.PerspectiveCamera(FOV, 1, 1, 2000);
   const ISO_DIR = new THREE.Vector3(1, 1, 1).normalize();
-  let framed = false;
+  const isoRight = new THREE.Vector3(1, 0, -1).normalize(), isoUp = new THREE.Vector3().crossVectors(ISO_DIR, isoRight);
+  let framed = false, atHome = true;             // atHome: still showing the whole-ship view, so refit it when the space changes
   camera.position.set(59, 58.5, 60);               // 정등각(isometric) 방향
   const controls = new THREE.OrbitControls(camera, renderer.domElement);
   controls.target.set(14, -2, 0);
@@ -215,13 +249,13 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
       controls.target.copy(f.target);
       camera.position.copy(f.target).addScaledVector(ISO_DIR, f.dist);
       controls.update(); framed = true;
-    }
+    } else if (atHome) focus = fitShip();
     camera.updateProjectionMatrix();
     resizeSky(w, h);
   }
 
   /* ---------- lights ---------- */
-  scene.add(new THREE.HemisphereLight(0xcfd8ff, 0x1a1c30, 0.72));
+  scene.add(new THREE.HemisphereLight(0xcfd8ff, 0x1a1c30, 0.66));
   const sun = new THREE.DirectionalLight(0xfff1dc, 0.8);
   sun.position.set(86, 134, 47); sun.target.position.set(16, 0, 0);
   sun.castShadow = true;
@@ -284,6 +318,7 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
   const flames = [], rings = [], lightPulse = [], bubbles = [], doors = [], puffs = [];
   const sparks = [], armsAnim = [], hoverers = [], bobbers = [], swayers = [], lifters = [];
   const anims = [], turrets = [];                // 구획별 개별 애니메이션 함수, 포탑
+  const roomLights = [];                         // dimmed and raised with the compartment, see updateRooms()
   const movers = new Set();                      // parts moved by hand-written code below; see mergeStatic()
   let scanner = null, drone = null, forkLift = null, cat = null;
   const pulsers = [];   // {mat, base, amp, speed, phase}
@@ -476,6 +511,39 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
     doors.push({ x, z, alongX, w, a: panel(-1), b: panel(1), open: 0, light });
   }
 
+  /* ---------- engine plumes and halos ---------- */
+  const plumeTime = { value: 0 };
+  // The nozzle end is at local -y and the plume runs along +y, like a cone. It thins out towards the tip and the rim.
+  function makePlume(r, len, color, strength, phase) {
+    const g = new THREE.CylinderGeometry(1, 1, len, 28, 20, true), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const t = p.getY(i) / len + 0.5, k = r * (1 + 0.35 * Math.sin(Math.min(1, t * 3) * Math.PI)) * Math.pow(1 - t, 0.65);
+      p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k);
+    }
+    g.computeVertexNormals();
+    return new THREE.Mesh(g, new THREE.ShaderMaterial({
+      uniforms: { uT: plumeTime, uC: { value: new THREE.Color(color) }, uK: { value: strength }, uP: { value: phase || 0 } },
+      vertexShader: 'varying vec3 vN, vV; varying float vT; void main() { vT = uv.y; vec4 m = modelViewMatrix * vec4(position, 1.0); vV = -m.xyz; vN = normalMatrix * normal; gl_Position = projectionMatrix * m; }',
+      fragmentShader: `uniform float uT, uK, uP; uniform vec3 uC; varying vec3 vN, vV; varying float vT;
+        void main() {
+          float rim = pow(abs(dot(normalize(vN), normalize(vV))), 1.7);
+          float flow = 0.86 + 0.14 * sin(vT * 22.0 - uT * 26.0 + uP) * (1.0 - vT);
+          float a = pow(1.0 - vT, 1.5) * rim * flow * uK;
+          gl_FragColor = vec4(mix(uC, vec3(1.0), 0.45 * pow(1.0 - vT, 5.0)), a);
+        }`,
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+    }));
+  }
+  const haloTex = (function () {
+    const cv = mkCanvas(128, 128), c = cv.getContext('2d'), g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+    [[0, 1], [0.18, 0.55], [0.45, 0.16], [1, 0]].forEach(k => g.addColorStop(k[0], 'rgba(255,255,255,' + k[1] + ')'));
+    c.fillStyle = g; c.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(cv);
+  })();
+  function halo(color, size, k, x, y, z, parent) {
+    const h = new THREE.Sprite(new THREE.SpriteMaterial({ map: haloTex, color, opacity: k, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    h.scale.setScalar(size); h.position.set(x, y, z); (parent || root).add(h); return h;
+  }
+
   /* ---------- hull & exterior ---------- */
   // 갑판 단면을 훨씬 큰 선체가 감싼다: 여러 층의 현창, 포탑이 놓인 긴 선수 갑판, 선미 기관부, 양현 추진 나셀
   (function buildHull() {
@@ -596,8 +664,7 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
     [-3, 0, 3].forEach(z => box(6.6, 0.05, 0.5, pulse(glow(0xff7a3a, 1.5), 0.6, 2 + rnd() * 2), -31.6 + A, DECK + 1.5, z, null, false));
     [-5, 5].forEach(z => { cyl(0.5, 0.65, 2.0, mats.dark, -34.6 + A, DECK + 1.5, z); cyl(0.42, 0.42, 0.05, pulse(glow(0xff7a3a, 1.2), 0.5, 3), -34.6 + A, DECK + 3.5, z, null, false); });
     const flame = (r, len, color, op, base, y, z, phase) => {
-      const f = new THREE.Mesh(new THREE.ConeGeometry(r, len, 24, 1, true),
-        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+      const f = makePlume(r, len, color, op, phase);
       f.rotation.z = Math.PI / 2; f.position.set(base - len / 2, y, z); ship.add(f);
       flames.push({ mesh: f, len, base, phase });
     };
@@ -605,9 +672,10 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
       tube(3.4, 2.3, 4, mats.keel, -39.2 + A, -3.2, z, 'x');
       tube(2.5, 2.5, 0.35, mats.hazard, -37.8 + A, -3.2, z, 'x', false);
       tube(3.45, 3.45, 0.2, mats.steel, -41.1 + A, -3.2, z, 'x', false);
-      tube(3.0, 3.0, 0.1, pulse(glow(0xffa24a, 2.2), 0.6, 9 + i), -41.0 + A, -3.2, z, 'x', false);
-      flame(2.7, 14, 0xffb060, 0.3, -41.1 + A, -3.2, z, i * 2.1);
-      flame(1.4, 7.5, 0xfff0d0, 0.45, -41.1 + A, -3.2, z, i * 2.1 + 1);
+      tube(3.0, 3.0, 0.1, pulse(glow(0xffa24a, 2.2), 0.6, 9 + i), -41.22 + A, -3.2, z, 'x', false);
+      halo(0xff9a4a, 17, 0.6, -43.5 + A, -3.2, z);
+      flame(2.5, 19, 0xff8a3a, 0.75, -41.1 + A, -3.2, z, i * 2.1);
+      flame(1.5, 10, 0xffe2b0, 0.95, -41.1 + A, -3.2, z, i * 2.1 + 1);
     });
 
     /* --- 추진 나셀과 태양 전지 날개 --- */
@@ -620,9 +688,10 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
       tube(3.0, 0.4, 6, mats.keel, 18, y, zc, 'x');
       ball(0.4, pulse(glow(0x58d6ff, 1.4), 0.8, 2), 21.1, y, zc, null, false);
       tube(3.5, 2.6, 3.6, mats.keel, -61.8, y, zc, 'x');
-      tube(3.0, 3.0, 0.1, pulse(glow(0x6fd0ff, 2.0), 0.6, 8 + i), -63.55, y, zc, 'x', false);
-      flame(2.4, 10, 0x7fc8ff, 0.3, -63.6, y, zc, 3 + i);
-      flame(1.3, 5.5, 0xe8f6ff, 0.45, -63.6, y, zc, 4 + i);
+      tube(3.0, 3.0, 0.1, pulse(glow(0x6fd0ff, 2.0), 0.6, 8 + i), -63.62, y, zc, 'x', false);
+      halo(0x5ab4ff, 15, 0.6, -65.5, y, zc);
+      flame(2.2, 15, 0x4aa8ff, 0.75, -63.6, y, zc, 3 + i);
+      flame(1.3, 8, 0xd0ecff, 0.95, -63.6, y, zc, 4 + i);
       [-54, -4].forEach(x => tube(3.08, 3.08, 0.6, mats.hazard, x, y, zc, 'x', false));
       [-44, -32, -18, 8].forEach(x => tube(3.07, 3.07, 0.3, mats.white, x, y, zc, 'x', false));
       [-10, 8].forEach(x => { box(4, 1.1, 4.8, mats.keel, x, y - 0.55, sg * 26.6); box(3.2, 0.12, 4.8, mats.hazard, x, y + 0.55, sg * 26.6, null, false); });   // 연결 파일런
@@ -744,7 +813,7 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
     return s + 0.03;
   }
   function roomLight(color, x, z, k) {
-    const l = new THREE.PointLight(color, k || 0.7, 16, 2); l.position.set(x, 3.2, z); root.add(l); return l;
+    const l = new THREE.PointLight(color, k || 0.7, 16, 2); l.position.set(x, 3.2, z); root.add(l); roomLights.push({ light: l, base: l.intensity, id: null }); return l;
   }
   function plant(x, z, s) {
     s = s || 1;
@@ -901,7 +970,7 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
     // 바닥 경고선
     const haz = new THREE.Mesh(new THREE.RingGeometry(1.95, 2.15, 48), mats.hazard);
     haz.rotation.x = -Math.PI / 2; haz.position.set(-19.5, 0.012, 0); haz.receiveShadow = true; root.add(haz);
-    const coreLight = new THREE.PointLight(0x6ff2ff, 1.0, 14, 2); coreLight.position.set(-19.5, 2.2, 0); root.add(coreLight);
+    const coreLight = new THREE.PointLight(0x6ff2ff, 1.0, 14, 2); coreLight.position.set(-19.5, 2.2, 0); root.add(coreLight); halo(0x6ff2ff, 6.5, 0.45, -19.5, 1.9, 0);
     lightPulse.push({ light: coreLight, base: 1.0, amp: 0.35, speed: 2.4 });
     // 배기 증기
     for (let i = 0; i < 6; i++) {
@@ -1489,7 +1558,7 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 
   /* ----- 격납고 (hangar bay) ----- */
   outerRoom('hangar', 17, false, 'V-20', 'HANGAR BAY', '격납고', null, (r, St) => {
-    const hl = new THREE.PointLight(0xbfd8ff, 0.8, 30, 2); hl.position.set(17, 4, 5); root.add(hl);
+    const hl = new THREE.PointLight(0xbfd8ff, 0.8, 30, 2); hl.position.set(17, 4, 5); root.add(hl); roomLights.push({ light: hl, base: 0.8, id: null });
     // 발진구: 역장과 바깥 발진 갑판
     box(27, 2.4, 0.06, new THREE.MeshBasicMaterial({ color: 0x58d6ff, transparent: true, opacity: 0.14, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), 17, 0, 9.5, null, false);
     box(27, 0.05, 0.2, pulse(glow(0x58d6ff, 1.6), 0.5, 2), 17, 0.02, 9.5, null, false); box(27.4, 0.2, 0.3, mats.steel, 17, 2.4, 9.5);
@@ -1653,17 +1722,17 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
   /* ---------- crew ---------- */
   // duty: the compartment each one runs, then the one they help out in
   const CREW_DEFS = [
-    { duty: ['bridge', 'briefing'], suit: 0xe8873a, hair: 0x2b2018, skin: 0xe8b48c }, { duty: ['cic', 'bridge'], suit: 0x3f7fd8, hair: 0x6b3a1e, skin: 0xc68a5e },
-    { duty: ['hydro', 'lifesup'], suit: 0x4fae6a, hair: 0x111111, skin: 0xf0c8a0 }, { duty: ['medbay', 'lab'], suit: 0xe8e4d8, hair: 0x8a5a2a, skin: 0x8a5a3c },
-    { duty: ['fab', 'maint'], suit: 0xd8c84f, hair: 0x1a1a1a, skin: 0xe8b48c }, { duty: ['armory', 'torpedo'], suit: 0xc8553d, hair: 0xd8d0c0, skin: 0xf0c8a0 },
-    { duty: ['lab', 'medbay'], suit: 0x8a6fd8, hair: 0x3a2414, skin: 0xc68a5e }, { duty: ['datacore', 'cic'], suit: 0x4fb8c8, hair: 0x111111, skin: 0x8a5a3c },
-    { duty: ['hangar', 'armory'], suit: 0xe8873a, hair: 0xb5653f, skin: 0xf0c8a0 }, { duty: ['bridge', 'cic'], suit: 0x3f7fd8, hair: 0x2b2018, skin: 0xe8b48c },
-    { duty: ['water', 'hydro'], suit: 0x4fae6a, hair: 0x6b3a1e, skin: 0xc68a5e }, { duty: ['lab', 'hydro'], suit: 0xe8e4d8, hair: 0x111111, skin: 0xe8b48c },
-    { duty: ['torpedo', 'armory'], suit: 0xc8553d, hair: 0x2b2018, skin: 0x8a5a3c }, { duty: ['security', 'briefing'], suit: 0x8a6fd8, hair: 0xd8d0c0, skin: 0xf0c8a0 },
-    { duty: ['lifesup', 'water'], suit: 0x4fb8c8, hair: 0x2b2018, skin: 0xe8b48c }, { duty: ['engine', 'fuel'], suit: 0xd8c84f, hair: 0x6b3a1e, skin: 0xf0c8a0 }, { duty: ['security', 'armory'], suit: 0x7a8a4a, hair: 0x111111, skin: 0xc68a5e },
-    { duty: ['hangar', 'briefing'], suit: 0x7a8a4a, hair: 0x8a5a2a, skin: 0xe8b48c }, { duty: ['maint', 'datacore'], suit: 0x3f7fd8, hair: 0xd8d0c0, skin: 0x8a5a3c }, { duty: ['engine', 'fuel'], suit: 0xe8873a, hair: 0x1a1a1a, skin: 0xf0c8a0 },
-    { duty: ['robotics', 'maint'], robot: true, shell: 0x3fa7a0, eye: 0xffc46b }, { duty: ['storage', 'fab'], robot: true, shell: 0xe8873a, eye: 0x58d6ff }, { duty: ['cargoB', 'robotics'], robot: true, shell: 0x8a6fd8, eye: 0x7dffb0 }, { duty: ['fuel', 'engine'], robot: true, shell: 0xd8c84f, eye: 0x58d6ff },
-    { duty: ['storage', 'hangar'], robot: true, shell: 0xc8553d, eye: 0x7dffb0 }, { duty: ['cargoB', 'fab'], robot: true, shell: 0x4f8fd8, eye: 0xffc46b }
+    { name: '한서윤', role: '함장', duty: ['bridge', 'briefing'], suit: 0xe8873a, hair: 0x2b2018, skin: 0xe8b48c }, { name: '오태경', role: '전술관', duty: ['cic', 'bridge'], suit: 0x3f7fd8, hair: 0x6b3a1e, skin: 0xc68a5e },
+    { name: '문가람', role: '재배사', duty: ['hydro', 'lifesup'], suit: 0x4fae6a, hair: 0x111111, skin: 0xf0c8a0 }, { name: '서이든', role: '의무관', duty: ['medbay', 'lab'], suit: 0xe8e4d8, hair: 0x8a5a2a, skin: 0x8a5a3c },
+    { name: '장도현', role: '제작 기술자', duty: ['fab', 'maint'], suit: 0xd8c84f, hair: 0x1a1a1a, skin: 0xe8b48c }, { name: '백시우', role: '병기 담당', duty: ['armory', 'torpedo'], suit: 0xc8553d, hair: 0xd8d0c0, skin: 0xf0c8a0 },
+    { name: '윤하늬', role: '연구원', duty: ['lab', 'medbay'], suit: 0x8a6fd8, hair: 0x3a2414, skin: 0xc68a5e }, { name: '노지안', role: '전산 담당', duty: ['datacore', 'cic'], suit: 0x4fb8c8, hair: 0x111111, skin: 0x8a5a3c },
+    { name: '강마루', role: '함재기 정비사', duty: ['hangar', 'armory'], suit: 0xe8873a, hair: 0xb5653f, skin: 0xf0c8a0 }, { name: '류하람', role: '항해사', duty: ['bridge', 'cic'], suit: 0x3f7fd8, hair: 0x2b2018, skin: 0xe8b48c },
+    { name: '임다온', role: '수질 담당', duty: ['water', 'hydro'], suit: 0x4fae6a, hair: 0x6b3a1e, skin: 0xc68a5e }, { name: '조은결', role: '연구원', duty: ['lab', 'hydro'], suit: 0xe8e4d8, hair: 0x111111, skin: 0xe8b48c },
+    { name: '차민재', role: '어뢰 담당', duty: ['torpedo', 'armory'], suit: 0xc8553d, hair: 0x2b2018, skin: 0x8a5a3c }, { name: '구본하', role: '보안 담당', duty: ['security', 'briefing'], suit: 0x8a6fd8, hair: 0xd8d0c0, skin: 0xf0c8a0 },
+    { name: '신여울', role: '생명유지 담당', duty: ['lifesup', 'water'], suit: 0x4fb8c8, hair: 0x2b2018, skin: 0xe8b48c }, { name: '배한결', role: '기관장', duty: ['engine', 'fuel'], suit: 0xd8c84f, hair: 0x6b3a1e, skin: 0xf0c8a0 }, { name: '권재이', role: '보안 담당', duty: ['security', 'armory'], suit: 0x7a8a4a, hair: 0x111111, skin: 0xc68a5e },
+    { name: '표승아', role: '발진 관제사', duty: ['hangar', 'briefing'], suit: 0x7a8a4a, hair: 0x8a5a2a, skin: 0xe8b48c }, { name: '남기준', role: '보전 담당', duty: ['maint', 'datacore'], suit: 0x3f7fd8, hair: 0xd8d0c0, skin: 0x8a5a3c }, { name: '홍두리', role: '기관사', duty: ['engine', 'fuel'], suit: 0xe8873a, hair: 0x1a1a1a, skin: 0xf0c8a0 },
+    { name: '해치', role: '수리 보조 로봇', duty: ['robotics', 'maint'], robot: true, shell: 0x3fa7a0, eye: 0xffc46b }, { name: '두레', role: '운반 로봇', duty: ['storage', 'fab'], robot: true, shell: 0xe8873a, eye: 0x58d6ff }, { name: '가온', role: '운반 로봇', duty: ['cargoB', 'robotics'], robot: true, shell: 0x8a6fd8, eye: 0x7dffb0 }, { name: '누리', role: '연료 점검 로봇', duty: ['fuel', 'engine'], robot: true, shell: 0xd8c84f, eye: 0x58d6ff },
+    { name: '차돌', role: '운반 로봇', duty: ['storage', 'hangar'], robot: true, shell: 0xc8553d, eye: 0x7dffb0 }, { name: '보람', role: '운반 로봇', duty: ['cargoB', 'fab'], robot: true, shell: 0x4f8fd8, eye: 0xffc46b }
   ];
   const allStations = Object.keys(ROOMS).reduce((a, k) => a.concat(ROOMS[k].stations), []);
   const crew = [];
@@ -1724,7 +1793,7 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
     const zz = new THREE.Sprite(new THREE.SpriteMaterial({ map: zTex, color: 0xcfe4ff, transparent: true, opacity: 0, depthWrite: false }));
     zz.scale.setScalar(0.4); ship.add(zz);
     const sc = robot ? 1.0 : 0.92 + rnd() * 0.12; g.scale.setScalar(sc);
-    return { duty: def.duty, g, fig, legs, arms, cargo, zz, robot, x: 0, z: 0, yaw: 0, targetYaw: 0, state: 'work', timer: 0, station: null,
+    return { name: def.name, role: def.role, duty: def.duty, g, fig, legs, arms, cargo, zz, robot, x: 0, z: 0, yaw: 0, targetYaw: 0, state: 'work', timer: 0, station: null,
              path: [], seg: 0, phase: rnd() * 6.28, speed: SPEED * (robot ? 0.8 : 0.9 + rnd() * 0.25), carry: false, figY: 0, figRx: 0 };
   }
 
@@ -1930,44 +1999,190 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
     }
   }
 
-  /* ---------- starfield (2D canvas behind the stage) ---------- */
-  const sky = document.getElementById('sky');
-  const skyCtx = sky.getContext('2d');
-  const stars = [];
-  let skyW = 1, skyH = 1;
-  for (let i = 0; i < 260; i++) stars.push({ x: rnd(), y: rnd(), r: 0.4 + rnd() * rnd() * 1.6, s: 0.004 + rnd() * 0.02, a: 0.35 + rnd() * 0.65, warm: rnd() < 0.18 });
-  function resizeSky(w, h) {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    skyW = w; skyH = h; sky.width = Math.round(w * dpr); sky.height = Math.round(h * dpr);
-    skyCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  }
-  const v0 = new THREE.Vector3(), v1 = new THREE.Vector3();
-  function drawSky(dt) {
-    // 선체 후방(-x)이 화면에서 향하는 방향으로 별이 흘러간다
-    v0.set(0, 0, 0).project(camera); v1.set(-1, 0, 0).project(camera);
-    let dx = (v1.x - v0.x) * skyW, dy = -(v1.y - v0.y) * skyH;
-    const len = Math.hypot(dx, dy) || 1; dx /= len; dy /= len;
-    skyCtx.clearRect(0, 0, skyW, skyH);
-    const scale = Math.max(skyW, skyH);
-    for (let i = 0; i < stars.length; i++) {
-      const s = stars[i];
-      if (!reduceMotion) {
-        s.x += dx * s.s * dt * scale / skyW; s.y += dy * s.s * dt * scale / skyH;
-        if (s.x < 0) s.x += 1; else if (s.x > 1) s.x -= 1;
-        if (s.y < 0) s.y += 1; else if (s.y > 1) s.y -= 1;
-      }
-      skyCtx.globalAlpha = s.a;
-      skyCtx.fillStyle = s.warm ? '#ffd9a8' : '#dfe8ff';
-      skyCtx.beginPath(); skyCtx.arc(s.x * skyW, s.y * skyH, s.r, 0, 6.2832); skyCtx.fill();
+  /* ---------- sky: nebula, stars, planets and asteroids, drawn before the ship ----------
+     It has its own camera that only copies the direction of the main one, so everything here is infinitely far away.
+     The ship passes through SECTORS_SKY in turn; `w` is how present each sector is (0..1). */
+  const bgScene = new THREE.Scene(), bgCam = new THREE.PerspectiveCamera(FOV, 1, 1, 4000);
+  const SECTOR_TIME = 150, SECTOR_FADE = 12;     // seconds of simulated time
+  const SKY_BOX = 1000;                          // stars and rocks live in a box this far to each side, and wrap around
+  const SECTORS_SKY = [
+    { name: '달무리 행성계', base: 0x070a1a, a: 0x2b2350, b: 0x5a3550, k: 0.75 },
+    { name: '아라 성운', base: 0x050c1c, a: 0x12516a, b: 0x7a2f7c, k: 1.35 },
+    { name: '잔별 소행성대', base: 0x0a0a14, a: 0x3a2c30, b: 0x4c4326, k: 0.7 }
+  ].map(o => Object.assign(o, { base: new THREE.Color(o.base), a: new THREE.Color(o.a), b: new THREE.Color(o.b), w: 0 }));
+  const skyRnd = rngFactory(77031);
+  let skyTime = 0, skyDrift = 0;
+
+  // Cloud noise is worked out once into a cube map; each frame only tints it.
+  const cloudTarget = new THREE.WebGLCubeRenderTarget(512, { generateMipmaps: false, minFilter: THREE.LinearFilter });
+  (function () {
+    const bake = new THREE.Scene();
+    bake.add(new THREE.Mesh(new THREE.SphereGeometry(5, 48, 32), new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      vertexShader: 'varying vec3 d; void main() { d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `varying vec3 d;
+        float h(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+        float n(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
+          return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y),
+                     mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z); }
+        float fbm(vec3 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 6; i++) { s += a * n(p); p = p * 2.03 + 7.1; a *= 0.5; } return s; }
+        void main() {
+          vec3 p = normalize(d) * 5.0 + 20.0;
+          vec3 q = vec3(fbm(p), fbm(p + 9.2), fbm(p + 17.7));
+          gl_FragColor = vec4(fbm(p + 2.2 * q), fbm(p * 1.3 + 2.6 * q.zxy + 5.0), fbm(p * 2.2 + 3.0 * q), 1.0);
+        }`
+    })));
+    new THREE.CubeCamera(0.1, 20, cloudTarget).update(renderer, bake);
+  })();
+  const skyUni = { uCloud: { value: cloudTarget.texture }, uBase: { value: new THREE.Color() }, uA: { value: new THREE.Color() }, uB: { value: new THREE.Color() }, uK: { value: 1 } };
+  const skyBall = new THREE.Mesh(new THREE.SphereGeometry(3000, 32, 20), new THREE.ShaderMaterial({
+    uniforms: skyUni, side: THREE.BackSide, depthWrite: false, depthTest: false,
+    vertexShader: 'varying vec3 d; void main() { d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform samplerCube uCloud; uniform vec3 uBase, uA, uB; uniform float uK; varying vec3 d;
+      void main() {
+        vec3 n = textureCube(uCloud, d).rgb;
+        float cloud = smoothstep(0.38, 0.78, n.r), vein = smoothstep(0.48, 0.80, n.g), dust = smoothstep(0.40, 0.75, n.b);
+        vec3 c = uBase + (uA * cloud + uB * vein * (0.35 + 0.65 * cloud)) * uK * (1.0 - 0.55 * dust);
+        float g = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+        gl_FragColor = vec4(c + (g - 0.5) / 160.0, 1.0);   // a little grain hides colour banding
+      }`
+  }));
+  skyBall.renderOrder = -2; skyBall.frustumCulled = false; bgScene.add(skyBall);
+
+  const starUni = { uDrift: { value: 0 }, uPx: { value: 1 } };
+  (function () {
+    const N = 13000, pos = new Float32Array(N * 3), look = new Float32Array(N * 2);
+    for (let i = 0; i < N; i++) {
+      for (let k = 0; k < 3; k++) pos[i * 3 + k] = (skyRnd() * 2 - 1) * SKY_BOX;
+      look[i * 2] = 1 + Math.pow(skyRnd(), 5) * 3.4; look[i * 2 + 1] = skyRnd();
     }
-    skyCtx.globalAlpha = 1;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('look', new THREE.BufferAttribute(look, 2));
+    const m = new THREE.Points(g, new THREE.ShaderMaterial({
+      uniforms: starUni, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false,
+      vertexShader: `uniform float uDrift, uPx; attribute vec2 look; varying vec4 vC;
+        void main() {
+          vec3 p = position; p.x = mod(p.x - uDrift + ${SKY_BOX}.0, ${SKY_BOX * 2}.0) - ${SKY_BOX}.0;
+          float fade = (1.0 - smoothstep(${SKY_BOX * 0.8}.0, ${SKY_BOX}.0, abs(p.x))) * smoothstep(100.0, 300.0, length(p));
+          vC = vec4(look.y < 0.18 ? vec3(1.0, 0.84, 0.65) : look.y > 0.8 ? vec3(0.68, 0.80, 1.0) : vec3(0.93, 0.95, 1.0), (0.35 + 0.65 * fract(look.y * 7.0)) * fade);
+          gl_PointSize = (look.x + 1.0) * uPx; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+        }`,
+      fragmentShader: 'varying vec4 vC; void main() { float r = length(gl_PointCoord - 0.5) * 2.0; gl_FragColor = vec4(vC.rgb, vC.a * (1.0 - smoothstep(0.25, 1.0, r))); }'
+    }));
+    m.frustumCulled = false; m.renderOrder = -1; bgScene.add(m);
+  })();
+
+  /* Planets. `right`/`up` are degrees off the centre of the whole-ship view, `turn` swings the spot around the ship. */
+  const skySun = new THREE.Vector3().addScaledVector(isoRight, 0.6).addScaledVector(isoUp, 0.55).addScaledVector(ISO_DIR, 0.4).normalize();
+  const noise3 = (function () {
+    const tab = new Float32Array(4096); for (let i = 0; i < 4096; i++) tab[i] = skyRnd();
+    const at = (x, y, z) => tab[(x * 73 + y * 179 + z * 283) & 4095], mix = (a, b, t) => a + (b - a) * t;
+    return (x, y, z) => {
+      const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z); let u = x - i, v = y - j, w = z - k;
+      u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); w = w * w * (3 - 2 * w);
+      return mix(mix(mix(at(i, j, k), at(i + 1, j, k), u), mix(at(i, j + 1, k), at(i + 1, j + 1, k), u), v),
+        mix(mix(at(i, j, k + 1), at(i + 1, j, k + 1), u), mix(at(i, j + 1, k + 1), at(i + 1, j + 1, k + 1), u), v), w);
+    };
+  })();
+  const fbm3 = (x, y, z) => { let s = 0, a = 0.5; for (let i = 0; i < 4; i++) { s += a * noise3(x, y, z); x *= 2.1; y *= 2.1; z *= 2.1; a *= 0.5; } return s / 0.94; };
+  function planetTexture(kind, colors) {
+    const W = 384, H = 192, cv = mkCanvas(W, H), c = cv.getContext('2d'), im = c.createImageData(W, H), cs = colors.map(h => new THREE.Color(h)), o = new THREE.Color();
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const la = (y + 0.5) / H * Math.PI, lo = x / W * Math.PI * 2, px = Math.sin(la) * Math.cos(lo), py = Math.cos(la), pz = Math.sin(la) * Math.sin(lo);
+      let v;
+      if (kind === 'gas') v = 0.5 + 0.5 * Math.sin(py * 15 + fbm3(px * 2.5 + 9, py * 7 + 9, pz * 2.5 + 9) * 5.5);
+      else { v = fbm3(px * 2.6 + 11, py * 2.6 + 11, pz * 2.6 + 11); v = kind === 'sea' ? (v > 0.53 ? 0.62 + (v - 0.53) * 2.4 : v * 0.8) : (v - 0.25) * 1.8; }
+      v = Math.min(0.999, Math.max(0, v)) * (cs.length - 1); const n = Math.floor(v);
+      o.copy(cs[n]).lerp(cs[n + 1], v - n);
+      if (kind === 'sea') { const cl = Math.max(0, fbm3(px * 3.4 + 31, py * 5 + 31, pz * 3.4 + 31) - 0.52) * 3.2; o.lerp(new THREE.Color(0xffffff), Math.min(0.9, cl)); }
+      const q = (y * W + x) * 4; im.data[q] = o.r * 255; im.data[q + 1] = o.g * 255; im.data[q + 2] = o.b * 255; im.data[q + 3] = 255;
+    }
+    c.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(cv); t.wrapS = THREE.RepeatWrapping; return t;
+  }
+  const bodies = [];
+  function planet(sector, right, up, turn, radius, kind, colors, air, ring) {
+    const D = 1500, d2r = Math.PI / 180, R = Math.tan(radius * d2r) * D, g = new THREE.Group();
+    g.position.copy(ISO_DIR).negate().addScaledVector(isoRight, Math.tan(right * d2r)).addScaledVector(isoUp, Math.tan(up * d2r)).normalize().multiplyScalar(D).applyAxisAngle(new THREE.Vector3(0, 1, 0), turn * d2r);
+    const axis = isoUp.clone().addScaledVector(isoRight, 0.38).addScaledVector(ISO_DIR, 0.32).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), turn * d2r);
+    g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis);
+    const sunDir = { value: skySun.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), turn * d2r) }, fade = { value: 0 };
+    const vs = 'varying vec3 vN, vV, vP; varying vec2 vUv; void main() { vUv = uv; vP = position; vN = mat3(modelMatrix) * normal; vec4 w = modelMatrix * vec4(position, 1.0); vV = cameraPosition - w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
+    const ballMesh = new THREE.Mesh(new THREE.SphereGeometry(R, 56, 40), new THREE.ShaderMaterial({
+      uniforms: { uMap: { value: planetTexture(kind, colors) }, uSun: sunDir, uFade: fade, uAir: { value: new THREE.Color(air) } }, transparent: true, vertexShader: vs,
+      fragmentShader: `uniform sampler2D uMap; uniform vec3 uSun, uAir; uniform float uFade; varying vec3 vN, vV; varying vec2 vUv;
+        void main() {
+          vec3 n = normalize(vN); float l = smoothstep(-0.12, 0.85, dot(n, uSun)), e = 1.0 - max(0.0, dot(n, normalize(vV)));
+          vec3 c = texture2D(uMap, vUv).rgb * (0.05 + 0.85 * l) + uAir * pow(e, 3.0) * (0.12 + 0.9 * l);
+          gl_FragColor = vec4(c, uFade * (1.0 - smoothstep(0.93, 1.0, e)));
+        }` }));
+    ballMesh.renderOrder = 1; g.add(ballMesh);
+    if (ring) {
+      const rm = new THREE.Mesh(new THREE.RingGeometry(R * 1.35, R * 2.25, 96, 1), new THREE.ShaderMaterial({
+        uniforms: { uR: { value: R }, uC: { value: new THREE.Color(ring) }, uFade: fade }, transparent: true, side: THREE.DoubleSide, depthWrite: false, vertexShader: vs,
+        fragmentShader: `uniform float uR, uFade; uniform vec3 uC; varying vec3 vP;
+          void main() {
+            float r = length(vP.xy) / uR, u = (r - 1.35) / 0.9;
+            float band = 0.55 + 0.25 * sin(r * 61.0) + 0.2 * sin(r * 23.0 + 1.0);
+            float a = band * smoothstep(0.0, 0.06, u) * (1.0 - smoothstep(0.88, 1.0, u)) * (0.1 + 0.9 * smoothstep(0.0, 0.03, abs(u - 0.62)));
+            gl_FragColor = vec4(uC * (0.75 + 0.35 * band), a * 0.8 * uFade);
+          }` }));
+      rm.rotation.x = Math.PI / 2; rm.renderOrder = 2; g.add(rm);
+    }
+    bgScene.add(g); bodies.push({ g, ballMesh, fade, sector });
+  }
+  planet(0, 11.2, 4.4, 0, 2.9, 'gas', [0xf0d9ae, 0xc98f5a, 0xe8c08a, 0x8f5a3c, 0xf4e4c4], 0xffc890, 0xe0c49a);
+  planet(0, -2.4, -5.0, 0, 0.75, 'rock', [0x4a4652, 0x8d8894, 0xc9c4cc], 0x9aa4c0);
+  planet(0, -7, 4, 150, 2.2, 'rock', [0x5f8fb0, 0xa8d4e8, 0xf2fbff], 0x9fdcff);
+  planet(1, 12, 4.6, 0, 1.9, 'sea', [0x0d2f5c, 0x1c5f94, 0x2f8f9a, 0x6d8f4a, 0xb59a62], 0x7fd0ff);
+  planet(1, 6, 4.5, 200, 1.4, 'rock', [0x5a3a5e, 0x9a6a8e, 0xe0b8c8], 0xd8a0ff);
+  planet(2, 12.4, 5.2, 0, 2.3, 'rock', [0x4a2a20, 0x8f4f34, 0xc98a5a, 0xe8c9a0], 0xff9a6a);
+
+  bgScene.add(new THREE.HemisphereLight(0xaab4e0, 0x20202c, 0.35));
+  const bgSun = new THREE.DirectionalLight(0xffe8cc, 1.0); bgSun.position.copy(skySun); bgScene.add(bgSun);
+  const rocks = [];
+  const rockGeo = new THREE.IcosahedronGeometry(1, 1);
+  (function () {                                 // dent the ball; vertices at the same spot must move together
+    const p = rockGeo.attributes.position;
+    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.55 + 0.85 * noise3(x * 1.4 + 5.03, y * 1.4 + 5.03, z * 1.4 + 5.03); p.setXYZ(i, x * k, y * k, z * k); }
+    rockGeo.computeVertexNormals();
+  })();
+  const rockMesh = new THREE.InstancedMesh(rockGeo, new THREE.MeshLambertMaterial({ color: 0x8f8074 }), 420);
+  for (let i = 0; i < rockMesh.count; i++) {
+    const s = 1.1 + Math.pow(skyRnd(), 4) * 9;
+    rocks.push({ x: (skyRnd() * 2 - 1) * SKY_BOX * 0.8, y: -250 - skyRnd() * 190, z: (skyRnd() * 2 - 1) * SKY_BOX * 0.8, s, sy: 0.6 + skyRnd() * 0.5, sp: (skyRnd() - 0.5) * 0.5, v: 5 + skyRnd() * 5, a: skyRnd() * 6.28 });
+  }
+  rockMesh.frustumCulled = false; rockMesh.renderOrder = 3; bgScene.add(rockMesh);
+  const rockObj = new THREE.Object3D();
+
+  function resizeSky(w, h) { bgCam.aspect = w / h; bgCam.updateProjectionMatrix(); starUni.uPx.value = renderer.getPixelRatio(); }
+  let sectorNow = -1;
+  function updateSky(dt) {
+    skyTime += dt; if (!reduceMotion) skyDrift += dt;
+    const n = SECTORS_SKY.length, at = Math.floor(skyTime / SECTOR_TIME), cur = at % n, into = skyTime - at * SECTOR_TIME;
+    const mixIn = at === 0 ? 1 : Math.min(1, into / SECTOR_FADE), k = mixIn * mixIn * (3 - 2 * mixIn);
+    SECTORS_SKY.forEach((q, i) => { q.w = i === cur ? k : i === (cur + n - 1) % n ? 1 - k : 0; });
+    ['uBase', 'uA', 'uB'].forEach(u => skyUni[u].value.setRGB(0, 0, 0)); skyUni.uK.value = 0;
+    SECTORS_SKY.forEach(q => { [['uBase', q.base], ['uA', q.a], ['uB', q.b]].forEach(e => { const c = skyUni[e[0]].value; c.r += e[1].r * q.w; c.g += e[1].g * q.w; c.b += e[1].b * q.w; }); skyUni.uK.value += q.k * q.w; });
+    starUni.uDrift.value = (skyDrift * 7) % (SKY_BOX * 2);
+    bodies.forEach(b => { b.fade.value = SECTORS_SKY[b.sector].w; b.g.visible = b.fade.value > 0.002; b.ballMesh.rotation.y = skyDrift * 0.006; });
+    const belt = SECTORS_SKY[2].w; rockMesh.visible = belt > 0.002;
+    if (rockMesh.visible) {
+      const L = SKY_BOX * 0.8;
+      rocks.forEach((q, i) => {
+        const x = THREE.MathUtils.euclideanModulo(q.x - skyDrift * q.v + L, L * 2) - L, edge = Math.min(1, (L - Math.abs(x)) / 120), s = q.s * edge * belt;
+        rockObj.position.set(x, q.y, q.z); rockObj.rotation.set(q.a + skyDrift * q.sp, q.a * 2 + skyDrift * q.sp * 0.7, 0); rockObj.scale.set(s, s * q.sy, s * 0.85);
+        rockObj.updateMatrix(); rockMesh.setMatrixAt(i, rockObj.matrix);
+      });
+      rockMesh.instanceMatrix.needsUpdate = true;
+    }
+    if (cur !== sectorNow) { sectorNow = cur; document.getElementById('sector').textContent = SECTORS_SKY[cur].name; }
+    bgCam.quaternion.copy(camera.quaternion);
   }
 
   /* ---------- 함재기: 초계 편대 3기와, 발진·귀환을 반복하는 1번기 ---------- */
   function addTrail(f) {
-    const m = new THREE.Mesh(new THREE.ConeGeometry(0.4, 3.2, 12, 1, true),
-      new THREE.MeshBasicMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-    m.rotation.x = -Math.PI / 2; m.position.set(0, 0.6, -3.9); f.add(m); return m;
+    const m = makePlume(0.42, 4.2, 0x7fc8ff, 0.95, 0); m.add(halo(0x7fc8ff, 2.6, 0.7, 0, -2, 0, m));
+    m.rotation.x = -Math.PI / 2; m.position.set(0, 0.6, -4.4); f.add(m); return m;
   }
   const patrol = [0, -1, 1].map(side => {
     const f = makeFighter(0xc8553d, ship); f.scale.setScalar(1.2); addTrail(f);
@@ -2024,9 +2239,8 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
   const HOME = new THREE.Vector3(10, -2, 2), tmpV = new THREE.Vector3();
   let focus = null;
   const distFor = viewH => Math.min(controls.maxDistance, Math.max(controls.minDistance, viewH / 2 / Math.tan(FOV * Math.PI / 360)));
-  function focusOn(x, z, viewH) { focus = { target: new THREE.Vector3(x, 0, z), dist: distFor(viewH), dir: null }; }
+  function focusOn(x, z, viewH) { focus = { target: new THREE.Vector3(x, 0, z), dist: distFor(viewH), dir: null }; atHome = false; }
   /* Fit the whole ship, seen from ISO_DIR, into the part of the stage the HUD panels leave free. */
-  const isoRight = new THREE.Vector3(1, 0, -1).normalize(), isoUp = new THREE.Vector3().crossVectors(ISO_DIR, isoRight);
   const isoGround = new THREE.Vector3(-1, 0, -1).normalize();   // moving along this shifts the picture up without leaving the deck plane
   let outline = [];                              // the few hull points that can touch the edge of that view
   function findOutline(meshes) {
@@ -2045,7 +2259,7 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
   function freeAreas() {                         // candidate rectangles in pixels: left, top, right, bottom
     const w = stage.clientWidth, h = stage.clientHeight, box = q => document.querySelector(q).getBoundingClientRect();
     const plate = box('.plate'), ctl = box('.controls'), map = box('.mapbox'), stat = box('.status'), list = box('.rooms');
-    const bottom = Math.min(map.top, stat.top) - 12, side = list.width && list.width < w * 0.4 ? list.right : 0;
+    const bottom = Math.min(map.height ? map.top : h, stat.height ? stat.top : h) - 12, side = list.width && list.width < w * 0.4 ? list.right : 0;
     const areas = [[Math.max(plate.right, side) + 12, ctl.bottom + 12, w - 12, bottom], [side + 12, Math.max(plate.bottom, ctl.bottom) + 12, w - 12, bottom]]
       .filter(a => a[2] - a[0] > 160 && a[3] - a[1] > 160);
     return areas.length ? areas : [[12, 12, w - 12, h - 12]];
@@ -2070,8 +2284,8 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
       return { target, dist, dir: ISO_DIR };
     }).sort((a, b) => a.dist - b.dist)[0];
   }
-  function frameAll() { selectRoom(null); focus = fitShip(); }
-  controls.addEventListener('start', () => { focus = null; });
+  function frameAll() { selectRoom(null); focus = fitShip(); atHome = true; }
+  controls.addEventListener('start', () => { focus = null; atHome = false; });
   function updateFocus(rdt) {
     if (!focus) return;
     const k = 1 - Math.exp(-rdt * 4);
@@ -2090,6 +2304,7 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
   let selected = null;
   function selectRoom(id, keep) {
     const next = id && (keep || id !== selected) ? id : null;
+    follow(null);
     if (selected && META[selected].btn) META[selected].btn.removeAttribute('aria-current');
     selected = next; selFrame.visible = !!next;
     if (next) {
@@ -2102,8 +2317,147 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
     hudClock = 1;
   }
 
+  /* ---------- compartment lighting ----------
+     Compartments with people awake in them are bright, sleeping quarters dim, empty ones dark. The level is kept in a
+     small top-down texture (one texel = 0.5 m) that the deck materials look up by position; screens and lamps glow on. */
+  const DIM = { x0: -62, z0: -22, w: 248, h: 88 }, dimData = new Uint8Array(DIM.w * DIM.h * 4).fill(255);
+  const dimTex = new THREE.DataTexture(dimData, DIM.w, DIM.h, THREE.RGBAFormat);
+  dimTex.minFilter = dimTex.magFilter = THREE.LinearFilter; dimTex.needsUpdate = true;
+  function applyRoomDim(sh) {
+    sh.uniforms.uDim = { value: dimTex };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vDeck;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvDeck = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vDeck; uniform sampler2D uDim;')
+      .replace('#include <aomap_fragment>', `#include <aomap_fragment>
+        vec2 dimUv = (vDeck.xz - vec2(${DIM.x0}.0, ${DIM.z0}.0)) / vec2(${DIM.w / 2}.0, ${DIM.h / 2}.0);
+        float dim = 1.0;
+        if (vDeck.y > -0.45 && vDeck.y < 3.6 && dimUv.x > 0.0 && dimUv.x < 1.0 && dimUv.y > 0.0 && dimUv.y < 1.0) dim = texture2D(uDim, dimUv).r * 1.1;
+        reflectedLight.directDiffuse *= dim; reflectedLight.indirectDiffuse *= dim;`);
+  }
+  const fillDim = (r, v) => {
+    for (let z = Math.round((r[2] - DIM.z0) * 2); z < (r[3] - DIM.z0) * 2; z++) for (let x = Math.round((r[0] - DIM.x0) * 2); x < (r[1] - DIM.x0) * 2; x++) dimData[(z * DIM.w + x) * 4] = v;
+  };
+  dimData.fill(232);                             // 232 * 1.1 / 255 = 1: the hull keeps its normal light
+  CORRS.forEach(r => fillDim(r, 205));
+  ship.updateMatrixWorld(true);
+  roomLights.forEach(l => { const p = l.light.getWorldPosition(new THREE.Vector3()), m = roomAt(p.x, p.z); l.id = m && m.id; l.light.distance = Math.min(l.light.distance, l.id === 'hangar' ? 30 : 12); });
+  for (const id in META) META[id].lit = -1;
+  function updateRooms(rdt) {
+    const want = {};
+    crew.forEach(c => { const m = roomAt(c.x, c.z); if (m) want[m.id] = Math.max(want[m.id] || 0, c.state === 'work' && c.station.pose === 'lie' && !c.station.press ? 0.4 : 1); });
+    let changed = false;
+    for (const id in META) {
+      const m = META[id], to = Math.max(want[id] || 0, id === selected ? 0.85 : 0, id === 'engine' ? 0.6 : 0);
+      const v = m.lit < 0 ? to : Math.abs(to - m.lit) < 0.004 ? to : m.lit + (to - m.lit) * (1 - Math.exp(-rdt * (to > m.lit ? 5 : 1.4)));
+      if (v !== m.lit) { m.lit = v; fillDim(m.r, Math.round(105 + 150 * v)); changed = true; }
+    }
+    if (changed) { dimTex.needsUpdate = true; roomLights.forEach(l => { if (l.id) l.light.intensity = l.base * (0.2 + 1.35 * META[l.id].lit); }); }
+  }
+
   /* ---------- HUD ---------- */
   const $ = id => document.getElementById(id);
+  const hudEl = document.querySelector('.hud');
+
+  /* ---------- choosing and following a crew member ---------- */
+  const DOING = {                                 // what standing work looks like in each compartment
+    bridge: '항해 콘솔 조작 중', cic: '전술 화면 분석 중', briefing: '작전 브리핑 중', armory: '무기 점검 중', hangar: '함재기 정비 중', hydro: '작물 돌보는 중',
+    lounge: '커피 내리는 중', water: '정수 설비 점검 중', storage: '물자 정리 중', medbay: '의료 기록 확인 중', maint: '부품 수리 중', robotics: '로봇 정비 중',
+    lab: '시료 분석 중', cargoB: '물자 정리 중', mess: '식사 준비 중', gym: '운동 중', datacore: '서버 점검 중', fab: '부품 제작 중', fuel: '연료 밸브 점검 중',
+    security: '구역 감시 중', torpedo: '어뢰 점검 중', lifesup: '공기 정화기 점검 중', engine: '반응로 점검 중', quarters: '짐 정리 중', quartersB: '짐 정리 중', quartersC: '짐 정리 중'
+  };
+  const SITTING = { bridge: '지휘석에서 항로 확인 중', briefing: '회의 중', security: '감시 화면 보는 중', mess: '식사 중' };
+  function doing(c) {
+    const st = c.station, id = st.room.id;
+    if (c.state === 'walk') return (c.carry ? '상자 나르는 중' : '이동 중') + ' → ' + META[id].ko;
+    if (st.robot) return '충전 중';
+    if (st.pose === 'sit') return SITTING[id] || '쉬는 중';
+    if (st.pose === 'lie') return st.press ? '벤치 프레스 하는 중' : id === 'medbay' ? '진료받는 중' : '자는 중';
+    return st.pose === 'run' ? '러닝머신에서 달리는 중' : DOING[id];
+  }
+  let followed = null;
+  const crewPos = new THREE.Vector3(), crewLast = new THREE.Vector3(), crewStep = new THREE.Vector3();
+  const marker = new THREE.Group(); marker.visible = false; ship.add(marker);
+  (function () {                                  // drawn over walls, so the person can always be found
+    const m = new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.3, 4), m); tip.rotation.x = Math.PI; tip.position.y = 2.25;
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 32), m); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.05;
+    [tip, ring].forEach(o => { o.renderOrder = 20; marker.add(o); });
+  })();
+  const locate = (c, y, v) => v.set(c.x, y, c.z).applyMatrix4(ship.matrixWorld);
+  function follow(c) {
+    if (c) selectRoom(null);
+    followed = c || null; marker.visible = !!c; $('who').hidden = !c; hudEl.classList.toggle('following', !!c);
+    if (c) {
+      locate(c, 0.9, crewPos); crewLast.copy(crewPos); atHome = false;
+      focus = { target: crewPos.clone(), dist: distFor(Math.max(15, 11 / camera.aspect)), dir: null };
+      updateCard();
+    }
+  }
+  function updateFollow() {                       // carry the view along with the person; dragging and zooming still work
+    if (!followed) return;
+    ship.updateMatrixWorld(); locate(followed, 0.9, crewPos);
+    crewStep.subVectors(crewPos, crewLast); crewLast.copy(crewPos);
+    controls.target.add(crewStep); camera.position.add(crewStep);
+    if (focus) focus.target.copy(crewPos);
+    marker.position.set(followed.x, 0, followed.z);
+  }
+  function updateCard() {
+    const c = followed; if (!c) return;
+    const m = roomAt(c.x, c.z), set = (id, v) => { if ($(id).textContent !== v) $(id).textContent = v; };
+    set('whoName', c.name); set('whoRole', c.role); set('whoDuty', META[c.duty[0]].ko + ' (지원 ' + META[c.duty[1]].ko + ')');
+    set('whoPlace', m ? m.ko : '복도'); set('whoAct', doing(c));
+  }
+  function stepCrew(d) { follow(crew[followed ? (crew.indexOf(followed) + d + crew.length) % crew.length : 0]); }
+  $('whoPrev').addEventListener('click', () => stepCrew(-1));
+  $('whoNext').addEventListener('click', () => stepCrew(1));
+  $('whoStop').addEventListener('click', () => follow(null));
+
+  const pickV = new THREE.Vector3();
+  function pickCrew(px, py, slack) {              // the person nearest to a screen point, if close enough
+    const b = renderer.domElement.getBoundingClientRect(), unit = b.height / 2 / Math.tan(FOV * Math.PI / 360) / camera.position.distanceTo(controls.target);
+    let best = null, bd = Math.max(slack, unit * 0.75);
+    crew.forEach(c => {
+      locate(c, c.state === 'work' && c.station.pose === 'lie' ? 0.7 : 0.95, pickV).project(camera);
+      const d = Math.hypot((pickV.x + 1) / 2 * b.width + b.left - px, (1 - pickV.y) / 2 * b.height + b.top - py);
+      if (d < bd) { bd = d; best = c; }
+    });
+    return best;
+  }
+  let press = null, fingers = 0;                  // a click is a short press that hardly moves, with one finger only
+  const cv3 = renderer.domElement;
+  cv3.addEventListener('pointerdown', e => { fingers++; press = fingers === 1 && e.button === 0 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null; });
+  window.addEventListener('pointercancel', () => { fingers = 0; press = null; });
+  window.addEventListener('pointerup', e => {
+    fingers = Math.max(0, fingers - 1);
+    if (!press) return;
+    const p = press; press = null;
+    if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > 6 || performance.now() - p.t > 450) return;
+    const c = pickCrew(e.clientX, e.clientY, e.pointerType === 'mouse' ? 9 : 18);
+    if (c && c !== followed) follow(c);
+  });
+  cv3.addEventListener('pointermove', e => {
+    if (e.pointerType !== 'mouse' || e.buttons) return;
+    const c = pickCrew(e.clientX, e.clientY, 9);
+    cv3.classList.toggle('over-crew', !!c); cv3.title = c ? c.name + ' · ' + c.role : '';
+  });
+
+  let selShown = '';
+  function showSelection(occ) {                   // rebuilt only when something changed, so its buttons stay clickable
+    const here = selected ? crew.filter(c => c.state === 'work' && c.station.room.id === selected) : [];
+    const key = selected + ':' + here.map(c => crew.indexOf(c)).join();
+    if (key === selShown) return;
+    selShown = key;
+    const sel = $('sel'); sel.textContent = '';
+    if (!selected) { sel.textContent = '구획이나 승무원을 누르면 그곳으로 이동합니다.'; return; }
+    const m = META[selected], o = occ[selected] || [0, 0], code = document.createElement('b'), nm = document.createElement('strong');
+    code.textContent = m.code; nm.textContent = m.ko;
+    sel.append(code, nm, ' — 승무원 ' + o[0] + ' · 로봇 ' + o[1]);
+    if (here.length) {
+      const chips = document.createElement('div'); chips.className = 'chips';
+      here.forEach(c => { const b = document.createElement('button'); b.type = 'button'; b.textContent = c.name + ' · ' + c.role; b.addEventListener('click', () => follow(c)); chips.appendChild(b); });
+      sel.appendChild(chips);
+    }
+  }
   const SPEEDS = [0, 1, 2, 4, 8];
   let speed = 1, lastSpeed = 1, simT = 0, hudClock = 1, mapClock = 1;
   const speedBtns = SPEEDS.map(v => $('sp' + v));
@@ -2122,6 +2476,12 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
   function showList(on) { roomsEl.hidden = !on; listBtn.setAttribute('aria-expanded', String(on)); }
   listBtn.addEventListener('click', () => showList(roomsEl.hidden));
   if (window.matchMedia && window.matchMedia('(max-width: 760px)').matches) showList(false);
+  function setCompact(on) {                      // leave only the title, the controls and the crew card
+    hudEl.classList.toggle('compact', on); $('btnCompact').setAttribute('aria-pressed', String(on));
+    if (framed && atHome) focus = fitShip();
+  }
+  $('btnCompact').addEventListener('click', () => setCompact(!hudEl.classList.contains('compact')));
+  if (window.matchMedia && window.matchMedia('(max-height: 480px)').matches) setCompact(true);
 
   const listEl = $('roomList');
   SECTIONS.forEach(sec => {
@@ -2141,12 +2501,15 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
     else if (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3' || e.code === 'Digit4') setSpeed(SPEEDS[+e.code.slice(5)]);
     else if (e.code === 'KeyO') toggleOrbit();
     else if (e.code === 'KeyR') frameAll();
+    else if (e.code === 'KeyC') stepCrew(e.shiftKey ? -1 : 1);
+    else if (e.code === 'KeyH') setCompact(!hudEl.classList.contains('compact'));
     else if (e.code === 'Escape') selectRoom(null);
   });
 
   // 3D 화면 더블클릭: 바닥 평면과의 교점으로 구획을 찾는다
   const ray = new THREE.Raycaster(), deckPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hitV = new THREE.Vector3(), ndc = new THREE.Vector2();
   renderer.domElement.addEventListener('dblclick', e => {
+    if (pickCrew(e.clientX, e.clientY, 9)) return;   // the first click already chose a person
     const b = renderer.domElement.getBoundingClientRect();
     ndc.set((e.clientX - b.left) / b.width * 2 - 1, -(e.clientY - b.top) / b.height * 2 + 1);
     ray.setFromCamera(ndc, camera); deckPlane.constant = -ship.position.y;
@@ -2178,6 +2541,7 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
     const dot = (x, z, rad, col) => { c.fillStyle = col; c.beginPath(); c.arc(X(x), Z(z), rad, 0, 6.2832); c.fill(); };
     walkers.forEach(k => dot(k.x + k.ox, k.z + k.oz, 1.3, k.y ? '#ffb347' : '#7dffb0'));
     crew.forEach(k => dot(k.x, k.z, 1.8, k.robot ? '#58d6ff' : '#ffffff'));
+    if (followed) { c.strokeStyle = '#ffb347'; c.lineWidth = 1.5; c.beginPath(); c.arc(X(followed.x), Z(followed.z), 4.5, 0, 6.2832); c.stroke(); }
     if (launcher.position.z < MM.z1 && wingState !== '초계 비행') dot(launcher.position.x, launcher.position.z, 2.2, '#ffd94a');
     c.strokeStyle = '#ffb347'; c.lineWidth = 1;                                    // 화면 중심 표시
     const tx = X(controls.target.x), tz = Z(controls.target.z);
@@ -2213,20 +2577,15 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
     $('stBots').textContent = '휴머노이드 ' + bots + ' · 청소 ' + walkers.filter(k => !k.y).length + ' · 드론 ' + (walkers.filter(k => k.y).length + extDrones.length + 3);
     $('stWing').textContent = '격납 3 · 초계 3 · 1번기 ' + wingState;
     $('stFps').textContent = Math.round(fps) + ' fps · 품질 ' + ['낮음', '중간', '높음'][quality];
-    const sel = $('sel');
-    if (selected) {
-      const m = META[selected], o = occ[selected] || [0, 0];
-      sel.textContent = '';
-      const code = document.createElement('b'); code.textContent = m.code;
-      const nm = document.createElement('strong'); nm.textContent = m.ko;
-      sel.appendChild(code); sel.appendChild(nm); sel.appendChild(document.createTextNode(' — 승무원 ' + o[0] + ' · 로봇 ' + o[1]));
-    } else sel.textContent = '구획을 선택하면 그곳으로 이동합니다.';
+    updateCard();
+    showSelection(occ);
   }
 
   /* ---------- animation loop ---------- */
   let last = performance.now();
   function simStep(dt, t) {
 
+    plumeTime.value = t % 1000;
     for (let i = 0; i < crew.length; i++) updateCrew(crew[i], dt, t);
     updateDoors(dt);
     updateScreens(dt, t);
@@ -2265,6 +2624,7 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
       for (let i = 0; i < n; i++) { simT += dt; simStep(dt, simT); }
     }
     measure(raw);
+    updateFollow();
     updateFocus(rdt);
     if ((frameNo++ & 1) === 0) renderer.shadowMap.needsUpdate = true;
     controls.update();
@@ -2272,8 +2632,10 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
     const cd = camera.position.distanceTo(controls.target);
     const near = Math.max(0.5, cd - 190), far = cd + 340;
     if (Math.abs(near - camera.near) > 0.5 || Math.abs(far - camera.far) > 0.5) { camera.near = near; camera.far = far; camera.updateProjectionMatrix(); }
-    drawSky(rdt * speed);
-    renderer.render(scene, camera);
+    updateRooms(rdt);
+    updateSky(rdt * speed);
+    renderer.clear(); renderer.render(bgScene, bgCam);
+    renderer.clearDepth(); renderer.render(scene, camera);
     hudClock += rdt; if (hudClock >= 0.25) { hudClock = 0; updateHud(); }
     mapClock += rdt; if (mapClock >= 0.12) { mapClock = 0; drawMap(); }
   }
@@ -2287,7 +2649,7 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
   [flames, rings, bubbles, puffs, bobbers].forEach(l => l.forEach(e => addMover(e.mesh)));
   sparks.forEach(addMover); turrets.forEach(u => addMover(u.head)); doors.forEach(d => { addMover(d.a); addMover(d.b); });
   crew.forEach(c => [c.g, c.fig, c.cargo].concat(c.legs, c.arms).forEach(addMover));
-  [scanner, drone, forkLift, forkLift.userData.fork, cat, cat.userData.tail, cat.userData.body, launcher, lTrail, selFrame].concat(selBars).forEach(addMover);
+  [scanner, drone, forkLift, forkLift.userData.fork, cat, cat.userData.tail, cat.userData.body, launcher, lTrail, selFrame, marker].concat(selBars).forEach(addMover);
 
   const animatedMats = new Set(pulsers.map(p => p.mat));
   const matKey = m => animatedMats.has(m) ? m.uuid   // look-alike materials count as one unless their glow is animated
@@ -2343,6 +2705,7 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
   scene.updateMatrixWorld(true);
   findOutline(fixedMeshes(ship));
   [ship].concat(Array.from(movers)).forEach(mergeUnder);
+  scene.traverse(o => { if (o.isMesh && o.material.isMeshLambertMaterial) o.material.onBeforeCompile = applyRoomDim; });
 
   window.addEventListener('resize', resize);
   resize();
@@ -2352,7 +2715,7 @@ button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
     Promise.all([document.fonts.load('600 28px "Chakra Petch"'), document.fonts.load('600 64px "IBM Plex Sans KR"', '조종실')])
       .then(() => labelDraws.forEach(d => d())).catch(() => {});
   }
-  window.__diorama = { crew, stations: allStations, doors, walkers, NAV, META, CORRS, setSpeed, selectRoom, frameAll };
+  window.__diorama = { crew, stations: allStations, doors, walkers, NAV, META, CORRS, setSpeed, selectRoom, frameAll, follow, setSector: i => { skyTime = i * SECTOR_TIME; } };
   requestAnimationFrame(tick);
 })();
 </script>
