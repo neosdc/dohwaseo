@@ -69,6 +69,12 @@ body{background:var(--sky);color:var(--ink);font-family:var(--font-body);overflo
 @keyframes toastIn{from{transform:translateY(-14px) scale(.6);opacity:0}to{transform:none;opacity:1}}
 @keyframes toastOut{to{transform:translateY(-10px) scale(.9);opacity:0}}
 
+/* shown only when the 3D scene can't start */
+.fail{display:none;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(360px,calc(100% - 32px));box-sizing:border-box;margin:0;padding:18px 20px;
+  border:3px solid var(--ink);border-radius:18px;background:var(--paper);box-shadow:0 5px 0 var(--ink);font:800 1rem/1.45 var(--font-body);text-align:center}
+.failed .fail{display:block}
+.failed :is(.res,.lamp,.bottom){display:none}
+
 /* bottom dock */
 .bottom{display:grid;justify-items:center;gap:8px}
 .hint{font:800 .72rem/1 var(--font-body);color:var(--paper);text-shadow:0 2px 0 rgba(58,38,24,.7);letter-spacing:.02em}
@@ -97,11 +103,32 @@ input[type=range]{-webkit-appearance:none;appearance:none;flex:1;min-width:0;hei
   background:linear-gradient(90deg,#3c4a86 0%,#ffb27a 27%,#8ed1f0 40%,#8ed1f0 72%,#ff9b6a 82%,#3c4a86 92%);cursor:pointer}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:var(--paper);border:3px solid var(--ink);box-shadow:0 3px 0 var(--ink)}
 input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--paper);border:3px solid var(--ink)}
-@media (max-width:640px){
-  .sign h1{font-size:1.2rem}.pill{height:34px;padding:0 9px 0 4px}.pill b{font-size:.98rem}.ico{width:24px;height:24px}
-  .pill .lbl{display:none}.hint{display:none}.btn{height:38px;min-width:38px}.seg{height:38px}.timeline{height:38px;max-width:none}
-  .toasts{top:auto;bottom:150px}.toast{font-size:1.05rem}
+/* small screens, either way up: keep the panels thin so the café stays in view */
+@media (max-width:640px),(max-height:480px){
+  .ui{padding-block:10px}
+  .top{gap:8px 5px;justify-content:flex-start;align-items:center}
+  .res{display:contents}
+  .sign{gap:8px;padding:6px 12px 8px}.sign h1{font-size:1.05rem}.sign::before,.sign::after{display:none}
+  .lamp{padding:3px 8px 3px 5px;border-width:2px;font-size:.64rem}
+  .pill{height:30px;gap:5px;padding:0 8px 0 3px}.pill b{font-size:.92rem}.pill .lbl,.hint,.seg .tag{display:none}.ico{width:22px;height:22px}
+  .dock{gap:6px;padding:6px}
+  .btn,.seg,.timeline{height:38px;box-sizing:border-box}.btn{min-width:38px;padding:0 6px}
+  .seg button{min-width:28px;padding:0 6px;font-size:.84rem}
+  .timeline{max-width:none;min-width:90px;flex:1 1 90px}
+  .toast{font-size:1.05rem}
 }
+@media (max-width:640px){
+  .timeline,.play,#orbit,#reset{order:-1}   /* first row: play, time, orbit, home; second row: speed and shop */
+  .timeline{flex-basis:140px}
+  .toasts{top:auto;bottom:130px}
+}
+@media (max-width:700px){
+  .pill{gap:3px;padding:0 6px 0 2px}.pill b{font-size:.8rem}.ico{width:18px;height:18px;border-width:2px}.ico svg{width:12px;height:12px}
+  .top{column-gap:4px}
+  .dock{gap:5px;padding:5px}.seg{padding:2px;gap:1px}.seg button{min-width:25px;padding:0 4px;font-size:.78rem}
+  .timeline{padding:0 7px;gap:4px}
+}
+@media (max-height:480px) and (min-width:641px){.dock{flex-wrap:nowrap}.toasts{top:60px}}
 @media (prefers-reduced-motion: reduce){.toast,.toast.out{animation-duration:.01s}}
 </style>
 
@@ -127,13 +154,14 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 <div class="stage" id="stage">
   <canvas id="c" aria-label="Isometric 3D café with a bakery and roastery: baristas make drinks and plate cakes from the showcase, customers pick bread from the self-serve tables, order at three tills, sit and leave; a baker bakes and restocks, a roaster roasts beans, and the stock room holds the fridges and ice machine"></canvas>
   <div class="vignette"></div>
+  <p class="fail" id="fail" role="alert"></p>
   <div class="ui">
     <header class="top">
       <div class="sign">
         <h1>Coffee Shop</h1>
         <div class="lamp" id="status"><i></i><span>Open</span></div>
       </div>
-      <div class="res" aria-live="polite">
+      <div class="res">
         <div class="pill day"><span class="ico time" id="dayico"><svg><use href="#i-sun"/></svg></span><span class="lbl">Day</span><b id="day">1</b><span class="sep"></span><b id="clock">07:36</b></div>
         <div class="pill" title="Takings today"><span class="ico coin">₩</span><b id="revenue">0</b></div>
         <div class="pill" title="Cups served today"><span class="ico cup"><svg><use href="#i-cup"/></svg></span><b id="served">0</b><span class="lbl">served</span></div>
@@ -142,11 +170,11 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
         <div class="pill" id="seatpill" title="Seats taken"><span class="ico seat"><svg><use href="#i-seat"/></svg></span><b id="seated">0</b><span class="lbl" id="seatcap">seated</span></div>
       </div>
     </header>
-    <div class="toasts" id="toasts"></div>
+    <div class="toasts" id="toasts" role="status"></div>
     <div class="bottom">
       <span class="hint">Drag to rotate · scroll or pinch to zoom · right-drag to pan</span>
       <footer class="dock">
-        <button id="play" type="button" class="btn play" aria-label="Pause clock" aria-pressed="false"><svg><use href="#i-pause"/></svg></button>
+        <button id="play" type="button" class="btn play" aria-label="Pause" aria-pressed="false"><svg><use href="#i-pause"/></svg></button>
         <div class="seg" id="speed" role="radiogroup" aria-label="Playback speed">
           <span class="tag"><svg><use href="#i-fast"/></svg></span>
           <button type="button" role="radio" data-speed="0.5" aria-checked="false">½×</button>
@@ -183,8 +211,26 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   const canvas = document.getElementById('c');
   const INK = '#3a2618';
 
+  // without the 3D engine or WebGL there is nothing to show: say so instead of leaving an empty sky
+  function fail(text) {
+    document.getElementById('fail').textContent = text;
+    stage.classList.add('failed');
+  }
+  if (!window.THREE || !THREE.OrbitControls) { fail("Couldn't load the 3D engine. Check your internet connection and reload the page."); return; }
+
   /* ---------- renderer, camera, controls ---------- */
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  let renderer;
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true }); }
+  catch (e) { fail('This browser could not start WebGL, which the café needs to draw in 3D.'); return; }
+  // Toon shading adds up every light with no tone mapping, so overlapping lamps used to burn colours out to white.
+  // Roll the summed light off towards 1 before it is shown; scaling all channels alike keeps each colour's hue.
+  const TOON_SUM = 'vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;';
+  THREE.ShaderLib.toon.fragmentShader = THREE.ShaderLib.toon.fragmentShader.replace(TOON_SUM, `
+    vec3 lit = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
+    vec3 lightSum = lit / max( diffuseColor.rgb, vec3( 0.001 ) );
+    float lightPeak = max( lightSum.r, max( lightSum.g, lightSum.b ) );
+    if ( lightPeak > 0.6 ) lit *= ( 0.6 + 0.4 * ( 1.0 - exp( ( 0.6 - lightPeak ) / 0.4 ) ) ) / lightPeak;
+    vec3 outgoingLight = lit + totalEmissiveRadiance;`);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputEncoding = THREE.sRGBEncoding;
   renderer.toneMapping = THREE.NoToneMapping;
@@ -264,6 +310,15 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     const key = color + ':' + (outline || '');
     if (!matCache.has(key)) { const m = M(color); if (outline === 'none') noOutline(m); if (outline === 'thin') thin(m); matCache.set(key, m); }
     return matCache.get(key);
+  };
+
+  // geometry shared by everything created while the shop runs (customers, cups, plates, trays): each shape is
+  // built once and never disposed, so visitors coming and going don't pile up GPU memory. Never modify the result.
+  const geoCache = new Map();
+  const geo = (type, ...args) => {
+    const key = type + ':' + args.join();
+    if (!geoCache.has(key)) geoCache.set(key, new THREE[type + 'Geometry'](...args));
+    return geoCache.get(key);
   };
 
   function add(mesh, parent = scene) {
@@ -410,7 +465,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   let openTex = signTex('OPEN', '#ffb35c', '#7a5a33');
   let closedTex = signTex('CLOSED', '#8a949a', '#3b4246');
 
-  const artTex = canvasTex(256, 320, (g, w, h) => {
+  function drawArt(g, w, h) {
     g.fillStyle = '#fff1d6'; g.fillRect(0, 0, w, h);
     const cols = ['#32b08c', '#ffc23a', '#ff6f59', '#8ed1f0'];
     for (let i = 0; i < 4; i++) {
@@ -419,16 +474,18 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     }
     g.fillStyle = INK; g.font = '26px "Lilita One", sans-serif'; g.textAlign = 'center';
     g.fillText('ORIGINS', w / 2, h - 22);
-  });
+  }
+  const artTex = canvasTex(256, 320, drawArt);
 
-  const boardTex = canvasTex(256, 352, (g, w, h) => {
+  function drawPickBoard(g, w, h) {
     g.fillStyle = '#26332d'; g.fillRect(0, 0, w, h);
     g.fillStyle = 'rgba(248,244,232,.95)'; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.font = '40px "Lilita One", sans-serif'; g.fillText("TODAY'S", w / 2, 62); g.fillText('PICK', w / 2, 104);
     g.strokeStyle = 'rgba(255,194,58,.9)'; g.lineWidth = 4; g.beginPath(); g.moveTo(60, 136); g.lineTo(196, 136); g.stroke();
     g.font = '800 30px "Nunito", sans-serif'; g.fillText('VANILLA', w / 2, 184); g.fillText('LATTE', w / 2, 220);
     g.fillStyle = 'rgba(255,214,130,.98)'; g.font = '44px "Lilita One", sans-serif'; g.fillText('₩5,500', w / 2, 284);
-  });
+  }
+  const boardTex = canvasTex(256, 352, drawPickBoard);
 
   function drawBakeryBoard(g, w, h) {
     g.fillStyle = '#26332d'; g.fillRect(0, 0, w, h);
@@ -578,6 +635,10 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   const textTexCache = new Map();
   function coinTextTex(text) {
     if (textTexCache.has(text)) return textTexCache.get(text);
+    if (textTexCache.size >= 40) {                       // totals vary endlessly: drop the oldest
+      const [oldest, tex] = textTexCache.entries().next().value;
+      tex.dispose(); textTexCache.delete(oldest);
+    }
     const t = canvasTex(320, 96, (g, w, h) => {
       g.font = '58px "Lilita One", "Arial Rounded MT Bold", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.lineJoin = 'round'; g.lineWidth = 12; g.strokeStyle = INK; g.strokeText(text, w / 2, h / 2 + 4);
@@ -874,34 +935,34 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   function foodMesh(f) {
     const g = new THREE.Group();
     if (f.kind === 'cake') {
-      const wedge = (r, h, m, y) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 10, 1, false, 0, Math.PI / 3), m); o.position.y = y; g.add(o); return o; };
+      const wedge = (r, h, m, y) => { const o = new THREE.Mesh(geo('Cylinder', r, r, h, 10, 1, false, 0, Math.PI / 3), m); o.position.y = y; g.add(o); return o; };
       wedge(0.15, 0.05, FM(f.sponge), 0.025); wedge(0.15, 0.015, FM(f.cream), 0.057); wedge(0.15, 0.04, FM(f.sponge), 0.084);
       wedge(0.15, 0.02, FM(f.cream), 0.114);
-      const top = new THREE.Mesh(new THREE.SphereGeometry(0.026, 10, 8), FM(f.top)); top.position.set(0.09, 0.14, 0.05); g.add(top);
+      const top = new THREE.Mesh(geo('Sphere', 0.026, 10, 8), FM(f.top)); top.position.set(0.09, 0.14, 0.05); g.add(top);
       g.children.forEach(o => { o.position.x -= 0.06; o.position.z -= 0.04; });
     } else if (f.kind === 'tart') {
-      const shell = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.065, 0.04, 16), FM(f.sponge)); shell.position.y = 0.02; g.add(shell);
-      const cream = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.012, 16), FM(f.cream)); cream.position.y = 0.042; g.add(cream);
+      const shell = new THREE.Mesh(geo('Cylinder', 0.08, 0.065, 0.04, 16), FM(f.sponge)); shell.position.y = 0.02; g.add(shell);
+      const cream = new THREE.Mesh(geo('Cylinder', 0.068, 0.068, 0.012, 16), FM(f.cream)); cream.position.y = 0.042; g.add(cream);
       [[0xff5a6e, -0.03, 0], [0x6cc24a, 0.02, 0.025], [0x5a7be0, 0.025, -0.025]].forEach(([c, x, z]) => {
-        const b = new THREE.Mesh(new THREE.SphereGeometry(0.018, 8, 6), FM(c)); b.position.set(x, 0.055, z); g.add(b);
+        const b = new THREE.Mesh(geo('Sphere', 0.018, 8, 6), FM(c)); b.position.set(x, 0.055, z); g.add(b);
       });
     } else if (f.kind === 'croissant') {
-      const cr = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.036, 8, 14, Math.PI), mats.pastry);
+      const cr = new THREE.Mesh(geo('Torus', 0.07, 0.036, 8, 14, Math.PI), mats.pastry);
       cr.rotation.x = -Math.PI / 2; cr.position.y = 0.03; g.add(cr);
     } else if (f.kind === 'painchoc') {
-      const b = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.055, 0.09), FM('#eea64a')); b.position.y = 0.028; g.add(b);
-      [-0.06, 0.06].forEach(x => { const c = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.035, 0.06), FM('#5a3020')); c.position.set(x, 0.028, 0); g.add(c); });
+      const b = new THREE.Mesh(geo('Box', 0.15, 0.055, 0.09), FM('#eea64a')); b.position.y = 0.028; g.add(b);
+      [-0.06, 0.06].forEach(x => { const c = new THREE.Mesh(geo('Box', 0.02, 0.035, 0.06), FM('#5a3020')); c.position.set(x, 0.028, 0); g.add(c); });
     } else if (f.kind === 'saltbread') {
-      const b = new THREE.Mesh(new THREE.SphereGeometry(0.06, 14, 10), FM('#f0c070')); b.scale.set(1.35, 0.75, 1); b.position.y = 0.04; g.add(b);
+      const b = new THREE.Mesh(geo('Sphere', 0.06, 14, 10), FM('#f0c070')); b.scale.set(1.35, 0.75, 1); b.position.y = 0.04; g.add(b);
     } else if (f.kind === 'bagel') {
-      const b = new THREE.Mesh(new THREE.TorusGeometry(0.05, 0.028, 8, 16), FM('#d99a50')); b.rotation.x = -Math.PI / 2; b.position.y = 0.028; g.add(b);
+      const b = new THREE.Mesh(geo('Torus', 0.05, 0.028, 8, 16), FM('#d99a50')); b.rotation.x = -Math.PI / 2; b.position.y = 0.028; g.add(b);
     }
     g.traverse(o => { if (o.isMesh) o.castShadow = true; });
     return g;
   }
   function plateWith(foods) {
     const g = new THREE.Group();
-    const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.12, 0.015, 20), mats.cup); plate.position.y = 0.008; g.add(plate);
+    const plate = new THREE.Mesh(geo('Cylinder', 0.14, 0.12, 0.015, 20), mats.cup); plate.position.y = 0.008; g.add(plate);
     foods.slice(0, 2).forEach((f, i, a) => {
       const m = foodMesh(f); m.position.set(a.length > 1 ? (i ? 0.055 : -0.055) : 0, 0.016, 0); if (a.length > 1) m.scale.setScalar(0.8); g.add(m);
     });
@@ -909,43 +970,43 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   }
   function trayOf(foods) {                     // customer's self-serve tray
     const g = new THREE.Group();
-    const t = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.02, 0.26), CM(0x9a5f38)); t.position.y = 0.01; g.add(t);
+    const t = new THREE.Mesh(geo('Box', 0.36, 0.02, 0.26), CM(0x9a5f38)); t.position.y = 0.01; g.add(t);
     foods.forEach((f, i) => { const m = foodMesh(f); m.scale.setScalar(0.85); m.position.set(-0.08 + i * 0.16, 0.02, 0); g.add(m); });
     return g;
   }
   function paperBag() {
     const g = new THREE.Group();
-    const b = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.2, 0.1), mats.kraft); b.position.y = 0.1; g.add(b);
-    const fold = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.03, 0.06), mats.kraft); fold.position.set(0, 0.215, 0); g.add(fold);
+    const b = new THREE.Mesh(geo('Box', 0.15, 0.2, 0.1), mats.kraft); b.position.y = 0.1; g.add(b);
+    const fold = new THREE.Mesh(geo('Box', 0.15, 0.03, 0.06), mats.kraft); fold.position.set(0, 0.215, 0); g.add(fold);
     return g;
   }
   function bakeTray(food, n = 6) {             // baker's sheet pan
     const g = new THREE.Group();
-    const t = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.025, 0.36), mats.steel); t.position.y = 0.012; g.add(t);
-    for (let i = 0; i < n; i++) { const m = food ? foodMesh(food) : new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), mats.dough); m.position.set(-0.16 + (i % 3) * 0.16, food ? 0.025 : 0.05, i < 3 ? -0.08 : 0.08); if (!food) m.scale.y = 0.7; g.add(m); }
+    const t = new THREE.Mesh(geo('Box', 0.5, 0.025, 0.36), mats.steel); t.position.y = 0.012; g.add(t);
+    for (let i = 0; i < n; i++) { const m = food ? foodMesh(food) : new THREE.Mesh(geo('Sphere', 0.045, 10, 8), mats.dough); m.position.set(-0.16 + (i % 3) * 0.16, food ? 0.025 : 0.05, i < 3 ? -0.08 : 0.08); if (!food) m.scale.y = 0.7; g.add(m); }
     return g;
   }
   function boxOf(color, w, h, d, ribbon) {
     const g = new THREE.Group();
-    const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), CM(color)); b.position.y = h / 2; g.add(b);
-    if (ribbon) { const r = new THREE.Mesh(new THREE.BoxGeometry(w + 0.01, h + 0.01, 0.03), CM(ribbon, 'thin')); r.position.y = h / 2; g.add(r); }
+    const b = new THREE.Mesh(geo('Box', w, h, d), CM(color)); b.position.y = h / 2; g.add(b);
+    if (ribbon) { const r = new THREE.Mesh(geo('Box', w + 0.01, h + 0.01, 0.03), CM(ribbon, 'thin')); r.position.y = h / 2; g.add(r); }
     return g;
   }
   function iceBucket() {
     const g = new THREE.Group();
-    const b = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.1, 0.2, 16), mats.steel); b.position.y = 0.1; g.add(b);
-    const ice = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.04, 16), mats.ice); ice.position.y = 0.19; g.add(ice);
+    const b = new THREE.Mesh(geo('Cylinder', 0.13, 0.1, 0.2, 16), mats.steel); b.position.y = 0.1; g.add(b);
+    const ice = new THREE.Mesh(geo('Cylinder', 0.115, 0.115, 0.04, 16), mats.ice); ice.position.y = 0.19; g.add(ice);
     return g;
   }
   // jute sack of green coffee, with a stencilled origin band
   const SACK_BANDS = [0x2f8a6f, 0xd2493c, 0x4a8fd6, 0x3a2618];
   function beanSack(band = SACK_BANDS[0]) {
     const g = new THREE.Group();
-    const b = new THREE.Mesh(new THREE.CapsuleGeometry(0.13, 0.16, 6, 14), mats.burlap);   // plump, pillow-shaped
+    const b = new THREE.Mesh(geo('Capsule', 0.13, 0.16, 6, 14), mats.burlap);   // plump, pillow-shaped
     b.rotation.z = Math.PI / 2; b.scale.set(1, 1, 1.15); b.position.y = 0.13; g.add(b);
-    const s = new THREE.Mesh(new THREE.CylinderGeometry(0.133, 0.133, 0.07, 14, 1, true), noOutline(CM(band, 'none')));
+    const s = new THREE.Mesh(geo('Cylinder', 0.133, 0.133, 0.07, 14, 1, true), noOutline(CM(band, 'none')));
     s.rotation.z = Math.PI / 2; s.scale.set(1, 1, 1.15); s.position.set(-0.03, 0.13, 0); g.add(s);
-    const t = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), mats.burlapDark); t.position.set(0.25, 0.14, 0); g.add(t);
+    const t = new THREE.Mesh(geo('Sphere', 0.06, 10, 8), mats.burlapDark); t.position.set(0.25, 0.14, 0); g.add(t);
     return g;
   }
   // a pyramid of sacks lying on the floor: `rows` from the bottom, e.g. [3, 2, 1]
@@ -1491,35 +1552,35 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 
   function makeCup(withLid) {
     const g = new THREE.Group();
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.046, 0.12, 16), withLid ? mats.kraft : mats.cup);
+    const body = new THREE.Mesh(geo('Cylinder', 0.06, 0.046, 0.12, 16), withLid ? mats.kraft : mats.cup);
     body.position.y = 0.06; body.castShadow = true; g.add(body);
-    const top = new THREE.Mesh(new THREE.CylinderGeometry(withLid ? 0.064 : 0.054, withLid ? 0.064 : 0.054, 0.016, 16), withLid ? mats.lid : mats.coffee);
+    const top = new THREE.Mesh(geo('Cylinder', withLid ? 0.064 : 0.054, withLid ? 0.064 : 0.054, 0.016, 16), withLid ? mats.lid : mats.coffee);
     top.position.y = withLid ? 0.124 : 0.108; g.add(top);
     return g;
   }
 
   const PERSON_SCALE = 1.25;
+  const legGeo = new THREE.BoxGeometry(0.14, 0.5, 0.16); legGeo.translate(0, -0.25, 0);
+  const armGeo = new THREE.CapsuleGeometry(0.06, 0.24, 3, 8); armGeo.translate(0, -0.18, 0);
   function makePerson(look) {
     const outer = new THREE.Group();
     const inner = new THREE.Group(); outer.add(inner);
     const skin = CM(look.skin), legMat = CM(look.pants), shirtMat = CM(look.shirt), hairMat = CM(look.hair);
-    const legGeo = new THREE.BoxGeometry(0.14, 0.5, 0.16); legGeo.translate(0, -0.25, 0);
     const hipL = new THREE.Group(); hipL.position.set(-0.09, 0.5, 0); inner.add(hipL);
     const hipR = new THREE.Group(); hipR.position.set(0.09, 0.5, 0); inner.add(hipR);
     add(new THREE.Mesh(legGeo, legMat), hipL); add(new THREE.Mesh(legGeo, legMat), hipR);
-    const torso = add(new THREE.Mesh(new THREE.CapsuleGeometry(0.21, 0.26, 4, 14), shirtMat), inner);
+    const torso = add(new THREE.Mesh(geo('Capsule', 0.21, 0.26, 4, 14), shirtMat), inner);
     torso.position.y = 0.82; torso.scale.set(1.1, 1, 0.86);
-    const head = add(new THREE.Mesh(new THREE.SphereGeometry(0.28, 24, 18), skin), inner);
+    const head = add(new THREE.Mesh(geo('Sphere', 0.28, 24, 18), skin), inner);
     head.position.y = 1.42;
-    const hair = add(new THREE.Mesh(new THREE.SphereGeometry(0.297, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat), inner);
+    const hair = add(new THREE.Mesh(geo('Sphere', 0.297, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat), inner);
     hair.position.set(0, 1.44, -0.02); hair.rotation.x = -0.38;
     [-1, 1].forEach(s => {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.036, 12, 8), eyeMat);
+      const eye = new THREE.Mesh(geo('Sphere', 0.036, 12, 8), eyeMat);
       eye.position.set(s * 0.1, 1.43, 0.262); eye.scale.set(1, 1.25, 0.5); inner.add(eye);
-      const bl = new THREE.Mesh(new THREE.SphereGeometry(0.048, 12, 8), blushMat);
+      const bl = new THREE.Mesh(geo('Sphere', 0.048, 12, 8), blushMat);
       bl.position.set(s * 0.17, 1.35, 0.228); bl.scale.set(1, 0.6, 0.3); inner.add(bl);
     });
-    const armGeo = new THREE.CapsuleGeometry(0.06, 0.24, 3, 8); armGeo.translate(0, -0.18, 0);
     const armL = new THREE.Group(); armL.position.set(-0.27, 1.04, 0); inner.add(armL);
     const armR = new THREE.Group(); armR.position.set(0.27, 1.04, 0); inner.add(armR);
     add(new THREE.Mesh(armGeo, shirtMat), armL); add(new THREE.Mesh(armGeo, shirtMat), armR);
@@ -2689,7 +2750,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     const dusk = clamp(Math.exp(-(((h - 19.1) / 0.85) ** 2)) + 0.8 * Math.exp(-(((h - 6.5) / 0.6) ** 2)), 0, 1);
     const p = clamp((h - 6) / 14, 0, 1);
     sun.position.set(15 - 38 * p, 4 + 19 * Math.sin(Math.PI * p), 13);
-    // cap the midday peak: toon shading has no tone mapping, so sun + sky above ~1.0 burns out to white
+    // ease the midday peak so the toon bands stay apart instead of all reaching the roll-off
     sun.intensity = 0.62 * Math.pow(day, 0.6) * (1 - 0.18 * Math.max(0, Math.sin(Math.PI * clamp((h - 9) / 6, 0, 1))));
     sun.color.copy(SUN_DAY).lerp(SUN_DUSK, dusk * 0.8);
     hemi.intensity = 0.3 + 0.2 * day;
@@ -2702,7 +2763,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
 
     const on = lightsOn(h) || baker.scale > 0.05 || roaster.scale > 0.05;   // the early baker switches the lights on too
     lampFade += ((on ? 1 : 0) - lampFade) * 0.06;
-    const lampLevel = 0.05 + lampFade * (0.5 + 0.9 * (1 - day));
+    const lampLevel = 0.05 + lampFade * (0.2 + 0.9 * (1 - day));   // daylight does most of the work at noon
     lamps.forEach(l => { l.intensity = l.userData.base * lampLevel; });
     tmp.setRGB(1, 0.85, 0.6).multiplyScalar(0.3 + lampFade * 0.75);
     pendants.forEach(pd => pd.bulbMat.color.copy(tmp));
@@ -2720,11 +2781,11 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   const ui = { clock: el('clock'), status: el('status'), served: el('served'), baked: el('baked'), inline: el('inline'), seated: el('seated'), seatcap: el('seatcap'), seatpill: el('seatpill'), revenue: el('revenue'), day: el('day'), dayico: el('dayico'), time: el('time'), play: el('play'), orbit: el('orbit'), reset: el('reset'), toasts: el('toasts') };
   let dragging = false;
   ui.time.addEventListener('pointerdown', () => { dragging = true; });
-  window.addEventListener('pointerup', () => { dragging = false; });
+  ['pointerup', 'pointercancel'].forEach(type => window.addEventListener(type, () => { dragging = false; }));
   ui.time.addEventListener('input', () => { state.hour = Math.min(parseFloat(ui.time.value), 23.999); });
   function syncPlay() {
     ui.play.innerHTML = `<svg><use href="#i-${state.playing ? 'pause' : 'play'}"/></svg>`;
-    ui.play.setAttribute('aria-label', state.playing ? 'Pause clock' : 'Run clock');
+    ui.play.setAttribute('aria-label', state.playing ? 'Pause' : 'Play');
     ui.play.setAttribute('aria-pressed', String(!state.playing));
   }
   ui.play.addEventListener('click', () => { state.playing = !state.playing; syncPlay(); });
@@ -2805,6 +2866,8 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     ]).then(() => {
       seed = 99; drawMenu(menuTex.userData.canvas.getContext('2d'), 1024, 400); menuTex.needsUpdate = true;
       drawBakeryBoard(bakeryBoardTex.userData.canvas.getContext('2d'), 256, 352); bakeryBoardTex.needsUpdate = true;
+      drawArt(artTex.userData.canvas.getContext('2d'), 256, 320); artTex.needsUpdate = true;
+      drawPickBoard(boardTex.userData.canvas.getContext('2d'), 256, 352); boardTex.needsUpdate = true;
       plaques.forEach(q => { const old = q.m.map; q.m.map = plaqueTex(q.text, q.bg, q.fg); q.m.needsUpdate = true; old.dispose(); });
       openTex = signTex('OPEN', '#ffb35c', '#7a5a33'); closedTex = signTex('CLOSED', '#8a949a', '#3b4246');
       signOpen = null;
@@ -2822,17 +2885,15 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   function step(dt) {
     elapsed += dt;
     const before = state.hour;
-    if (state.playing) {
-      state.hour += dt * HOURS_PER_SEC;
-      if (state.hour >= 24) {
-        state.hour -= 24; state.served = 0; state.baked = 0; state.revenue = 0; state.day++;
-        toast(`Day ${state.day}`, 'blue', 'star');
-      }
-      const crossed = t => before < t && state.hour >= t;
-      if (isOpen(state.hour)) {
-        if (crossed(8)) toast('Morning rush!', 'gold', 'ppl');
-        if (crossed(12.25)) toast('Lunch rush!', 'gold', 'ppl');
-      }
+    state.hour += dt * HOURS_PER_SEC;
+    if (state.hour >= 24) {
+      state.hour -= 24; state.served = 0; state.baked = 0; state.revenue = 0; state.day++;
+      toast(`Day ${state.day}`, 'blue', 'star');
+    }
+    const crossed = t => before < t && state.hour >= t;
+    if (isOpen(state.hour)) {
+      if (crossed(8)) toast('Morning rush!', 'gold', 'ppl');
+      if (crossed(12.25)) toast('Lunch rush!', 'gold', 'ppl');
     }
     // who is on their feet this tick (seated customers and people fading out don't block anyone)
     crowd.length = 0;
@@ -2857,7 +2918,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
   function tick() {
     const simDt = Math.min(clockT.getDelta(), 0.05) * state.speed;
     const slices = Math.max(1, Math.ceil(simDt / (1 / 30)));
-    for (let i = 0; i < slices; i++) step(simDt / slices);
+    if (state.playing) for (let i = 0; i < slices; i++) step(simDt / slices);   // paused: the whole café holds still, the camera doesn't
     const openNow = isOpen(state.hour);
     if (openNow !== prevOpen) {
       toast(openNow ? 'Open for business!' : 'Closed for the night', openNow ? 'mint' : 'coral', 'store');
@@ -2870,6 +2931,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;bac
     if (effect) effect.render(scene, camera); else renderer.render(scene, camera);
     requestAnimationFrame(tick);
   }
+  if (!state.playing) for (let i = 0; i < 30; i++) step(1 / 30);   // starting paused (reduced motion): settle everyone into place first
   requestAnimationFrame(tick);
 
   // for poking around in dev tools
