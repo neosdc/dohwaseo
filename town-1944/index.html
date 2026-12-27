@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>1944년 늦가을, 시가전</title>
+<meta name="claude:search" content="Interactive 3D diorama of a fictional western European town in late autumn 1944, staged like a frame from a real-time tactics game. This is the grey blockout: a 120 m square with a church, plaza, brick town houses, two alleys, three ruins, an American rifle platoon with one tank and German defenders. Orbit and zoom, jump between far, middle and close views, and toggle names, routes and a 10 m grid. Three.js scene, Korean interface.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#6f7274;--ink:#f4f2ec;--dim:#c3c4c0;--pan:#1f2224e8;--on:#e4dcc6;--onink:#1c1d1c;--us:#8fc0ee;--de:#f0a184}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all}
+button{font:inherit;font-size:15px;color:inherit;background:none;border:0;cursor:pointer;min-height:44px;padding:0 14px;border-radius:5px;white-space:nowrap}
+button:hover{background:#ffffff1c}
+button:focus-visible{outline:2px solid var(--on);outline-offset:-2px}
+button[aria-pressed=true]{background:var(--on);color:var(--onink)}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#load{position:fixed;inset:0;display:grid;place-content:center;text-align:center;padding:24px;background:var(--bg);z-index:5}
+#load h1{font-size:34px;line-height:1.15;margin:0 0 8px}#load p{margin:0}
+#info{position:fixed;left:16px;top:16px;background:var(--pan);border-radius:8px;padding:12px 16px;width:min(300px,calc(100vw - 32px))}
+#info h1{font-size:19px;line-height:1.3;margin:0}
+#info p{margin:2px 0 0;font-size:14px;color:var(--dim);font-variant-numeric:tabular-nums}
+#scale{margin-top:12px;font-size:14px}
+#scale i{display:block;height:7px;border:2px solid var(--ink);border-top:0;margin-bottom:3px}
+#bar{position:fixed;left:16px;right:16px;bottom:16px;display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;pointer-events:none}
+#bar>div{display:flex;gap:2px;background:var(--pan);border-radius:8px;padding:3px;pointer-events:auto}
+#tags{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+#tags b{position:absolute;left:0;top:0;font-size:13px;font-weight:600;line-height:1.25;background:var(--pan);border-radius:4px;padding:3px 7px;white-space:nowrap;will-change:transform}
+#tags b.us{color:var(--us)}#tags b.de{color:var(--de)}
+#tags.off{display:none}
+@media(max-width:640px){#info{left:8px;top:8px;padding:9px 12px}#bar{left:8px;right:8px;bottom:8px}#bar>div{flex:1 1 100%}#bar button{flex:1;padding:0 4px;font-size:14px}#tags b.min{display:none}}
+</style></head><body>
+<canvas id="c" aria-label="1944년 늦가을 서유럽 소도시 시가전 디오라마의 회색 배치 모형"></canvas>
+<div id="tags" aria-hidden="true"></div>
+<section id="info"><h1>1944년 늦가을, 시가전</h1><p>1단계: 배치·카메라·축척</p><p id="cam"></p><div id="scale"><i></i><span></span></div></section>
+<div id="bar">
+ <div id="views"><button data-v="far">원경</button><button data-v="mid">중경</button><button data-v="near">근경</button><button data-v="max">최대 확대</button></div>
+ <div><button id="names" aria-pressed="true">이름표</button><button id="plan" aria-pressed="true">작전 경로</button><button id="grid" aria-pressed="false">10 m 격자</button></div>
+</div>
+<div id="load"><h1>1944년 늦가을, 시가전</h1><p>모형을 놓는 중</p></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+
+/* ───────── 1. Layout data ─────────
+   1 unit = 1 m. x: east, z: south, y: up. The board is ±60 on both axes.
+   Everything that later stages need (navigation, cover, firing windows)
+   comes from the tables in this section, never from meshes. */
+const HALF = 60, FLOOR = 3, FOV = 22, ELEV = 38;
+
+// Main street: centre line leans 10° so the view from the south runs up it.
+const street = z => (z - 14) * .174;
+
+// Buildings. p: footprint, first edge is the street front. f: storeys. g: gable to the street.
+const BLD = [
+  // South-west block, between the west alley and the main street
+  { id: 'hotel', f: 4, p: [[-15.5, 13.5], [-5, 14], [-3.1, 25.5], [-15, 25]] },
+  { id: 'sw2', f: 3, p: [[-25, 12.5], [-15.5, 13.5], [-15, 25], [-25, 24.5]] },
+  { id: 'sw3', f: 3, p: [[-3.1, 25.5], [-1.2, 36], [-12.6, 37.5], [-14.4, 25.1]] },
+  { id: 'ruinW', f: 3, ruin: { q: [-3.6, 43], n: [-.97, .24], k: 1.7 }, p: [[-1.2, 36], [.8, 47.5], [-10.6, 49], [-12.6, 37.5]] },
+  { id: 'sw5', f: 3, g: 1, p: [[.8, 47.5], [2.5, 57], [-10, 57.4], [-10.6, 49]] },
+  // West of the west alley
+  { id: 'w1', f: 4, p: [[-39, 8.1], [-28.5, 7], [-28.5, 19], [-38.5, 19.5]] },
+  { id: 'w2', f: 3, g: 1, p: [[-48, 9.2], [-39, 8.1], [-38.5, 19.5], [-47.6, 20.4]] },
+  { id: 'w3', f: 3, p: [[-57, 10.2], [-48, 9.2], [-47.6, 20.4], [-57, 21]] },
+  { id: 'w4', f: 3, p: [[-28.5, 30], [-28.5, 43], [-40, 43], [-40, 30.6]] },
+  { id: 'w5', f: 3, g: 1, p: [[-44, 46], [-44, 57], [-56, 57], [-56, 46]] },
+  // South-east block, around the L-shaped east alley
+  { id: 'ruinS', f: 4, ruin: { q: [12.6, 20.4], n: [-.42, -.91], k: 1.5 }, p: [[5, 14], [17, 13], [17.6, 24.4], [6.9, 25]] },
+  { id: 'se2', f: 3, p: [[17, 13], [26.5, 12], [26.5, 23.5], [17.6, 24.4]] },
+  { id: 'se4', f: 3, g: 1, p: [[11, 48.6], [9.3, 39], [20.6, 38.3], [22.3, 48]] },
+  { id: 'se5', f: 3, p: [[12.5, 57], [11, 48.6], [22.3, 48], [23.6, 57]] },
+  { id: 'e1', f: 4, p: [[26, 7.6], [26, -5], [38, -6.4], [38, 7]] },
+  { id: 'e2', f: 3, p: [[38, -6.4], [48, -7.6], [48, 5], [38, 6]] },
+  { id: 'e3', f: 3, g: 1, p: [[48, -7.6], [57, -8.7], [57, 4], [48, 5]] },
+  { id: 'e4', f: 3, p: [[30, 32], [30, 20], [41, 19.4], [41, 32]] },
+  // North-west
+  { id: 'nw1', f: 4, p: [[-25, -2.5], [-24.5, -14], [-36.5, -14], [-37, -.9]] },
+  { id: 'nw2', f: 3, g: 1, p: [[-24.5, -14], [-24.2, -24], [-36.2, -24], [-36.5, -14]] },
+  { id: 'nw3', f: 3, p: [[-24.2, -24], [-23.8, -35], [-35.8, -35.6], [-36.2, -24]] },
+  { id: 'nw4', f: 3, p: [[-48, .3], [-37, -.9], [-36.6, -12.4], [-47.6, -11.6]] },
+  { id: 'nw5', f: 3, g: 1, p: [[-57, 1.2], [-48, .3], [-47.6, -11.6], [-57, -11]] },
+  { id: 'nw6', f: 3, p: [[-36, -42], [-24.4, -41], [-24.4, -53], [-36, -53.4]] },
+  { id: 'nw7', f: 3, p: [[-56, -40], [-45, -40.4], [-45, -52], [-56, -52]] },
+  // North row, behind the church
+  { id: 'n1', f: 4, p: [[-13.6, -41], [-3, -41.6], [-3, -54], [-13.6, -54]] },
+  { id: 'n2', f: 3, g: 1, p: [[-3, -41.6], [6.4, -42], [6.4, -54.6], [-3, -54]] },
+  { id: 'n3', f: 3, p: [[6.4, -42], [18, -42.2], [18, -54], [6.4, -54.6]] },
+  { id: 'n4', f: 4, p: [[18, -42.2], [29, -42.4], [29, -54.6], [18, -54]] },
+  { id: 'n5', f: 3, p: [[38, -43], [51, -43], [51, -55], [38, -55]] },
+  // North-east
+  { id: 'ruinE', f: 4, ruin: { q: [33.4, -18], n: [-.25, -.97], k: 1.4 }, p: [[26, -13.1], [38, -14.5], [38, -26.4], [26.4, -25.4]] },
+  { id: 'ne2', f: 3, p: [[38, -14.5], [48, -15.6], [48, -27.4], [38, -26.4]] },
+  { id: 'ne3', f: 3, g: 1, p: [[48, -15.6], [57, -16.7], [57, -28], [48, -27.4]] },
+];
+
+// Church: tower at the west end, nave, choir. y values are heights above its floor.
+const CHURCH = { y: .45, tower: [[-17, -30.5], [-10, -30.5], [-10, -23.5], [-17, -23.5]], nave: [[-10, -20], [16, -20], [16, -34], [-10, -34]], choir: [[16, -23], [20.5, -23], [23, -25.4], [23, -28.6], [20.5, -31], [16, -31]] };
+
+// Raised pavements, h = kerb height. Everything outside them is street level.
+const PAVE = [
+  [.14, [[-25, 10.8], [-3.4, 12], [5, 60], [-25, 60]]], [.14, [[2.7, 12], [26.5, 10.3], [26.5, 35], [6.7, 35.6]]], [.14, [[7.4, 39], [60, 38], [60, 60], [11, 60]]],
+  [.14, [[24.2, -6.8], [60, -11], [60, 38], [30, 38], [30, 9.4], [24.2, 9.4]]], [.14, [[-60, 8.5], [-28.5, 5], [-28.5, 60], [-60, 60]]],
+  [.14, [[-60, 3.4], [-23.2, -.8], [-22.2, -38], [-22.2, -60], [-60, -60]]], [.14, [[-15.4, -39.6], [60, -40.6], [60, -60], [-15.4, -60]]], [.14, [[24.2, -11.3], [60, -15.5], [60, -35], [24.6, -35]]],
+  [.3, [[-19, -17.6], [24.4, -17.6], [24.4, -36], [-19, -36]]],
+];
+
+// Yard walls: [x1, z1, x2, z2, height]
+const WALLS = [[-25.2, 24.7, -25.2, 40, 2.2], [-25.2, 43.5, -25.2, 57.4, 2.2], [-25.2, 57.4, -10, 57.4, 2.2], [-28.3, 19, -28.3, 30, 2.2], [-28.3, 43, -28.3, 58, 2.2], [-41, 30.6, -57, 30.6, 1.8],
+  [30.2, 7.4, 30.2, 11, 2.2], [30.2, 14, 30.2, 20, 2.2], [30.2, 32, 30.2, 38.2, 2.2], [20.6, 38.4, 30.2, 38.2, 2.2], [41, 26, 58, 26, 1.8], [30.2, 43, 30.2, 57, 1.6], [30.2, 57, 57, 57, 1.2],
+  [-23.9, -35.2, -24.3, -41, 2.2], [29, -43, 38, -43, 2.2], [26.4, -34.4, 57, -34.4, 2], [-36, -47, -45, -47, 2], [7.1, 25.2, 7.7, 28.8, 2.2], [8.3, 32.4, 8.8, 35.3, 2.2], [8.8, 35.3, 18, 34.9, 2.2], [21.4, 34.8, 26.3, 34.7, 2.2], [26.3, 34.7, 26.3, 23.6, 2.2]];
+// One-storey outbuildings: [x, z, w, d, h, rot]
+const SHEDS = [[15.4, 31.2, 7, 5, 2.7, .05], [-21, 47, 6, 9, 2.8, 0], [-17.5, 30.5, 4, 5, 2.5, .1], [-52, 36, 8, 5, 2.7, 0], [47, 44.5, 15, 7.5, 3.4, .05], [36.5, 52, 6, 5, 2.6, -.05], [47, 14, 7, 5, 2.7, 0], [-50, -24, 9, 6, 3, .04], [44, -30.8, 6, 4, 2.6, 0]];
+
+// Rubble mounds: [x, z, rx, rz, h, rot]. Each lies where its wall or slab came down.
+const MOUND = [[-1.2, 41.8, 5, 6, 2.1, .17], [-5, 42.4, 4, 5, 2.4, 0], [1.9, 43.4, 2.4, 3.6, .8, .3], [13.4, 22.6, 5.2, 4.4, 2.3, -.1], [15.4, 27.4, 0, 0, 0, 0], [12, 18.6, 4, 3.4, 1.5, .2],
+  [32.8, -16, 5.4, 4.4, 2.2, -.1], [33.6, -11.6, 4.2, 2.6, .9, -.1], [31, -19.8, 4.5, 3.6, 1.7, 0], [2.6, -18.6, 2.6, 1.6, .7, 0], [-6.6, 11.4, 1.9, 1.3, .5, .2]].filter(m => m[4]);
+
+// Cover the soldiers will use: kind, x, z, rot (rad), and w/h/d where it applies
+const COVER = [
+  ['cart', -.15, 26.8, 3.35], ['crates', -1.4, 32, .2], ['crates', 7.2, 30.1, -.2], ['steps', -4.2, 21.2, 1.4], ['barrels', 9.9, 41.4, 0],
+  ['fountain', -8, -3, 0], ['truck', 11, 3.6, 1.05], ['cart', -15.5, 5.4, -.5], ['column', -19, 9.3, 0], ['column', 20.6, -14, 0],
+  ['bags', -7, -14.8, 0], ['bags', 1, -15.6, .1], ['bags', 11, -14.8, -.15], ['bags', 22.6, -4, 1.4], ['bags', -21.8, -8, -1.5], ['barricade', -2.4, 12.6, .06], ['crates', 17, 9.6, .5], ['barrels', 24.6, 7.6, 0], ['crates', -27.6, 27.4, 0], ['barrels', 27.4, 27, 0], ['crates', -21.6, 9.6, .3], ['kiosk', 15.6, -7.6, .2],
+];
+const TREES = [[-20.4, -13], [-20.4, -18.6], [-20.4, -24.6], [21.4, 3], [21.4, -1.8 + 11], [-12.4, 9.2], [-46, 27], [-52, 27], [-36, 48], [-37, 54], [36, 45], [51, 52], [42, 37], [52, 33], [52, 19], [-52, -30], [-42, -27], [33, -48], [55, -38]];
+const LAMPS = [[-5.4, 11.6], [4.6, 11.4], [-2.1, 21.6], [6.3, 28.6], [1.4, 52.4], [11, 50], [-23.6, -4], [-23.4, -22], [23.8, -5.4], [23.8, 7], [-40, 6.6], [40, -8.2], [24, -13], [-12, -39.9], [12, -40.4]];
+
+// American approach: three rifle squads and the tank. Points are the route on the ground.
+const ROUTE = [
+  { side: 'us', name: '1분대', w: .7, at: [[3.7, 58], [2.3, 49.6], [3.4, 45.4], [3.2, 39], [.9, 34], [.5, 31], [-1.75, 28.4], [-2, 25], [-4, 12.8], [-8, 1]] },
+  { side: 'us', name: '2분대', w: .7, at: [[11.2, 58], [9.6, 47], [8.6, 37.2], [28.2, 36.6], [28.2, 10.6], [23, 9.8], [18.6, 1]] },
+  { side: 'us', name: '3분대', w: .7, at: [[-26.8, 58], [-26.2, 31], [-26.2, 12], [-20.6, 7.6], [-16, -1]] },
+  { side: 'us', name: '전차', w: 2.4, at: [[7.4, 58], [5.6, 42], [2.6, 27], [1.2, 14], [2.4, 4]] },
+];
+// German weapons: x, y (floor), z, aim direction, sector width in degrees, reach
+const MG = [{ name: '종탑 관측·기관총', x: -13.5, y: 15.45, z: -23.4, aim: [.28, 1], arc: 26, r: 44 }, { name: '2층 기관총', x: -24.7, y: 3, z: -8.2, aim: [1, .42], arc: 46, r: 40 }, { name: '교회 앞 기관총', x: 1, y: .3, z: -16.6, aim: [.02, 1], arc: 40, r: 42 }];
+
+// Soldiers: [x, z, facing x, facing z, pose, y]. Poses: stand, aim, run, kneel, prone
+const US = [
+  // 1st squad, west side of the main street, plus the tank escort
+  [-.7, 33.2, -.3, -1, 'kneel'], [-1, 34.6, 0, -1, 'stand'], [-.4, 35.4, -.2, -1, 'stand'], [.7, 28.8, -.2, -1, 'kneel'], [-.3, 28.9, -.1, -1, 'aim'], [1.7, 29.8, -.15, -1, 'prone'], [2.6, 37.6, -.2, -1, 'run'], [3.4, 40, -.2, -1, 'run'], [2.8, 47.4, .1, -1, 'run'], [2.4, 49.8, 0, -1, 'stand'], [3.2, 51.4, 0, -1, 'run'], [2.5, 53, 0, -1, 'stand'],
+  // 2nd squad, turning into the east alley
+  [7, 31.2, 0, -1, 'kneel'], [7.6, 32.3, -.2, -1, 'aim'], [10.4, 37.2, 1, 0, 'run'], [12.6, 36.6, 1, 0, 'run'], [15, 37.3, 1, 0, 'run'], [19.4, 36.4, 1, 0, 'stand'], [23, 37, 1, 0, 'run'], [27.4, 35.2, 0, -1, 'stand'], [29, 31.4, 0, -1, 'run'], [28.8, 28, 0, -1, 'kneel'], [27.4, 28.4, 0, -1, 'aim'], [9.4, 43.6, 0, -1, 'stand'],
+  // 3rd squad, west alley
+  [-26, 28.6, 0, -1, 'kneel'], [-27.6, 28.9, 0, -1, 'aim'], [-26.2, 31.4, 0, -1, 'stand'], [-27.6, 33.6, 0, -1, 'run'], [-26, 36, 0, -1, 'run'], [-27.4, 38.6, 0, -1, 'stand'], [-26.2, 41.6, -.8, -.4, 'stand'], [-27.6, 44.4, 0, -1, 'run'], [-26.2, 47, 0, -1, 'stand'], [-27.5, 50, 0, -1, 'run'], [-26.2, 52.8, .2, -1, 'stand'], [-27.2, 55.6, 0, 1, 'stand'],
+  // Platoon headquarters: five men behind the tank
+  [5.9, 49.4, -.2, -1, 'stand'], [7.4, 50.6, -.4, -1, 'kneel'], [6.6, 52, -.2, -1, 'stand'], [8.6, 53.2, .1, -1, 'stand'], [7.2, 55, 0, -1, 'run'],
+];
+const DE = [
+  [-13.5, -23.55, .28, 1, 'aim', 15.45], [-8, -16, 0, 1, 'kneel'], [-6.4, -15.9, .1, 1, 'aim'], [.2, -16.7, 0, 1, 'kneel'], [1.6, -16.8, -.1, 1, 'kneel'], [10.4, -16, -.2, 1, 'aim'], [11.8, -16, -.3, 1, 'kneel'],
+  [-6.3, -19.98, .1, 1, 'sill', 3], [3.1, -19.98, -.1, 1, 'sill', 3], [12.5, -19.98, -.2, 1, 'sill', 3],
+  [-24.75, -5.4, 1, .5, 'sill', 3], [-24.7, -8.2, 1, .42, 'sill', 3], [-24.55, -11.6, 1, .5, 'sill', 3], [-20.9, -8.4, 1, .6, 'kneel'],
+  [26, 4.4, -1, .4, 'sill', 3], [26, .6, -1, .4, 'sill', 3], [26, -2.8, -1, .5, 'sill', 3], [23.6, -4.2, -1, .6, 'kneel'],
+  [28.4, -20.6, -.4, 1, 'kneel', 3.15], [27.5, -18, -.6, 1, 'aim', 3.15], [15.4, -9.4, -.4, 1, 'stand'], [-16.4, -16.6, .3, 1, 'run'],
+];
+const TANK = { x: 5.5, z: 43.6, rot: Math.atan2(-.174, -1), turret: .24 };
+
+/* ───────── 2. Helpers ───────── */
+const $ = s => document.querySelector(s), { sin, cos, PI, abs, min, max, hypot, floor } = Math;
+const V = (x, y, z) => new THREE.Vector3(x, y, z), clamp = (x, a, b) => min(b, max(a, x)), lerp = (a, b, t) => a + (b - a) * t;
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let seed = 1944; const rnd = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const hash = (x, y) => { const s = sin(x * 127.1 + y * 311.7) * 43758.5453; return s - floor(s); };
+const noise = (x, y) => { const i = floor(x), j = floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return lerp(lerp(hash(i, j), hash(i + 1, j), a), lerp(hash(i, j + 1), hash(i + 1, j + 1), a), b); };
+const fbm = (x, y) => noise(x, y) * .6 + noise(x * 2.3 + 9, y * 2.3 + 4) * .28 + noise(x * 5.1, y * 5.1) * .12;
+const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], mean = p => [p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length];
+const inside = (p, x, z) => { let r = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if (p[i][1] > z !== p[j][1] > z && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) r = !r; return r; };
+const grow = (p, d) => { const c = mean(p); return p.map(q => { const x = q[0] - c[0], z = q[1] - c[1], l = hypot(x, z); return [q[0] + x / l * d, q[1] + z / l * d]; }); };
+// Keep the part of a polygon where f(point) > 0
+const clip = (p, f) => { const o = []; p.forEach((a, i) => { const b = p[(i + 1) % p.length], s = f(a), t = f(b); if (s > 0) o.push(a); if (s > 0 !== t > 0) { const k = s / (s - t), q = a.map((v, j) => lerp(v, b[j], k)); q.cut = 1; o.push(q); } }); return o; };
+// Ground height, including pavements and rubble. Soldiers and vehicles stand on this.
+const mound = (x, z) => { let h = 0; for (const [mx, mz, rx, rz, mh, r] of MOUND) { const c = cos(r), s = sin(r), dx = x - mx, dz = z - mz, d = hypot((dx * c - dz * s) / rx, (dx * s + dz * c) / rz); if (d < 1) h = max(h, mh * (1 - d) ** .85 * (.72 + .56 * fbm(x * .9, z * .9))); } return h; };
+const pave = (x, z) => { for (const [h, p] of PAVE) if (inside(p, x, z)) return h; return 0; };
+const ground = (x, z) => pave(x, z) + mound(x, z);
+
+/* ───────── 3. Grey geometry, merged by tone ───────── */
+const scene = new THREE.Scene(), BAG = {};
+// Cutaway: buildings between the camera and the point it looks at dissolve, so close views never hit a wall.
+// The cut is a plane through the target, so what is left reads as a clean section.
+const CUT = { uD: { value: 1e3 }, uCut: { value: 0 } };
+const cutaway = m => { m.onBeforeCompile = s => { Object.assign(s.uniforms, CUT); s.fragmentShader = 'uniform float uD,uCut;\n' + s.fragmentShader.replace('#include <clipping_planes_fragment>', `
+  if(uCut>0.&&vViewPosition.z<uD-1.2){float n=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));if(n<uCut)discard;}
+  #include <clipping_planes_fragment>`); }; return m; };
+const grey = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: .92, ...o });
+const TONE = { road: grey('#8b8b89'), pave: grey('#9b9b98'), wall: cutaway(grey('#b9b8b4')), wall2: cutaway(grey('#a9a9a7')), line: cutaway(grey('#8f8f8c')), roof: cutaway(grey('#83858a', { side: 2 })), ruin: cutaway(grey('#c6c2ba')), slab: cutaway(grey('#918d86')), hole: cutaway(grey('#3c3d3f')), rubble: grey('#a29d94', { flatShading: true }), prop: grey('#77787a'), wood: grey('#8a857c'), church: cutaway(grey('#c9c8c4')), tree: grey('#87887f'), us: grey('#7f8678'), usGear: grey('#4e5348'), de: grey('#5d6266'), deGear: grey('#2f3235'), base: grey('#3a3835', { roughness: .6 }) };
+const put = (tone, g) => { g = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k); if (!g.attributes.normal) g.computeVertexNormals(); (BAG[tone] ??= []).push(g); return g; };
+const flush = () => { for (const [k, l] of Object.entries(BAG)) { const m = new THREE.Mesh(mergeGeometries(l), TONE[k]); m.castShadow = m.receiveShadow = true; m.name = k; scene.add(m); delete BAG[k]; } };
+const prism = (p, y0, y1) => { const g = new THREE.ExtrudeGeometry(new THREE.Shape(p.map(q => new THREE.Vector2(q[0], -q[1]))), { depth: y1 - y0, bevelEnabled: false }); return g.rotateX(-PI / 2).translate(0, y0, 0); };
+const box = (w, h, d, x = 0, y = 0, z = 0, r = 0) => new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0).rotateY(r).translate(x, y, z);
+const cyl = (a, b, h, n = 14) => new THREE.CylinderGeometry(a, b, h, n).translate(0, h / 2, 0);
+const tris = (list, ref) => { const P = [], a = V(), b = V(), c = V(), n = V(); for (const t of list) { a.set(...t[0]); b.set(...t[1]); c.set(...t[2]); n.copy(b).sub(a).cross(c.clone().sub(a)); const m = a.clone().add(b).add(c).divideScalar(3).sub(ref); P.push(...a.toArray(), ...(n.dot(m) < 0 ? [...c.toArray(), ...b.toArray()] : [...b.toArray(), ...c.toArray()])); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); return g; };
+const fan = p => p.slice(2).map((q, i) => [p[0], p[i + 1], q]);
+
+function roofFaces(p, y, g, over = .35) {
+  let [a, b, c, d] = grow(p, over); if (g) [a, b, c, d] = [b, c, d, a];
+  const e = mid(d, a), f = mid(b, c), h = hypot(a[0] - d[0], a[1] - d[1]) * .43, P = (q, h) => [q[0], h, q[1]];
+  return { h, e, f, faces: [[P(a, y), P(b, y), P(f, y + h), P(e, y + h)], [P(c, y), P(d, y), P(e, y + h), P(f, y + h)]], ends: [[P(a, y), P(d, y), P(e, y + h)], [P(b, y), P(c, y), P(f, y + h)]] };
+}
+function house(b, i) {
+  const H = b.f * FLOOR + .15, tone = i % 3 ? 'wall' : 'wall2', c = mean(b.p); put(tone, prism(b.p, 0, H));
+  for (let k = 1; k <= b.f; k++) put('line', prism(grow(b.p, .1), k * FLOOR - .03, k * FLOOR + .13)); // floor lines every 3 m
+  const r = roofFaces(b.p, H, b.g), ref = V(c[0], H, c[1]); put('roof', tris(r.faces.flatMap(fan), ref)); put(tone, tris(r.ends.flatMap(fan), ref));
+  for (const [q, t] of [[r.e, .12], [r.f, .12]]) { const o = q === r.e ? r.f : r.e; if (hash(i, q[0]) > .3) put(tone, box(1.1, 2.3, .7, lerp(q[0], o[0], t), H + r.h - 1.1, lerp(q[1], o[1], t), Math.atan2(r.f[0] - r.e[0], r.f[1] - r.e[1]) + PI / 2)); }
+}
+// A ruin is a building cut by a sloping blast plane: s > 0 is the side still standing.
+function ruin(b) {
+  const { q, n, k } = b.ruin, H = b.f * FLOOR + .15, S = p => (p[0] - q[0]) * n[0] + (p[1] - q[1]) * n[1];
+  const top = p => { const s = S(p); return clamp(1 + (s + 3) * FLOOR / k * .8 + (fbm(p[0] * 1.1, p[1] * 1.1) - .5) * 4.5 * (s > k * b.f ? 0 : 1), .5 + hash(floor(p[0] * 2), floor(p[1] * 2)) * .8, H); };
+  const wall = (a, c, t = .45, cap = 99) => { const L = hypot(c[0] - a[0], c[1] - a[1]), N = Math.ceil(L / .45), sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(L, 0); for (let i = N; i >= 0; i--) { const u = i / N; sh.lineTo(u * L, min(cap, top([lerp(a[0], c[0], u), lerp(a[1], c[1], u)]))); } const g = new THREE.ExtrudeGeometry(sh, { depth: t, bevelEnabled: false }).translate(0, 0, -t / 2), d = [(c[0] - a[0]) / L, (c[1] - a[1]) / L]; return put('ruin', g.applyMatrix4(new THREE.Matrix4().makeBasis(V(d[0], 0, d[1]), V(0, 1, 0), V(-d[1], 0, d[0])).setPosition(a[0], 0, a[1]))); };
+  const p = grow(b.p, -.25); p.forEach((a, i) => wall(a, p[(i + 1) % 4]));
+  wall(mid(p[0], p[1]), mid(p[2], p[3]), .25, H - .2); wall(mid(p[1], p[2]), mid(p[3], p[0]), .2, H - .2); // partition walls
+  for (let f = 1; f < b.f; f++) { // floors: each one breaks off further back than the one below
+    const at = -3 + f * k, c = clip(p, v => S(v) - at), o = []; c.forEach((a, i) => { o.push(a); const e = c[(i + 1) % c.length]; if (a.cut && e.cut) { const L = hypot(e[0] - a[0], e[1] - a[1]), N = Math.ceil(L / .7); for (let j = 1; j < N; j++) { const w = (hash(j, f * 7 + a[0]) - .35) * 1.3; o.push([lerp(a[0], e[0], j / N) - n[0] * w, lerp(a[1], e[1], j / N) - n[1] * w]); } } });
+    if (o.length > 2) put('slab', prism(o, f * FLOOR - .15, f * FLOOR + .15));
+  }
+  const c = mean(b.p), r = roofFaces(b.p, H, b.g, .2), at = -3 + (b.f + .7) * k, cut = f => clip(f, v => S([v[0], v[2]]) - at - (noise(v[1] * 2, v[0]) - .5) * 1.5), list = r.faces.map(cut).filter(f => f.length > 2); if (list.length) put('roof', tris(list.flatMap(fan), V(c[0], H, c[1])));
+}
+function mounds() {
+  const N = 40, R = 14, chunk = [];
+  for (const [x, z, rx, rz, h, r] of MOUND) {
+    const P = [], I = [], c = cos(r), s = sin(r);
+    for (let j = 0; j <= R; j++) for (let i = 0; i < N; i++) { const a = i / N * 2 * PI, d = j / R * 1.02, u = cos(a) * d * rx, w = sin(a) * d * rz, X = x + u * c + w * s, Z = z - u * s + w * c; P.push(X, j === R ? -.05 : ground(X, Z) - (j > R - 2 ? .04 : 0), Z); if (j < R) { const k = j * N + i, n = j * N + (i + 1) % N; I.push(k, n, k + N, n, n + N, k + N); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); const m = g.toNonIndexed(); m.computeVertexNormals(); put('rubble', m);
+    for (let k = 0, n = floor(rx * rz * 7); k < n; k++) { const a = rnd() * 2 * PI, d = Math.sqrt(rnd()) * 1.16, u = cos(a) * d * rx, w = sin(a) * d * rz, X = x + u * c + w * s, Z = z - u * s + w * c; chunk.push([X, ground(X, Z), Z, d]); }
+  }
+  const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), TONE.rubble, chunk.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  chunk.forEach(([x, y, z, d], i) => { const big = rnd() < .12 && d < .9, s = big ? .5 + rnd() * .7 : .1 + rnd() * rnd() * .5; e.set(rnd() * 3, rnd() * 3, rnd() * 3); im.setMatrixAt(i, m.compose(V(x, y + s * .05, z), q.setFromEuler(e), V(s * (big ? 1.7 : 1.2), s * (big ? .22 : .6), s))); }); im.castShadow = im.receiveShadow = true; scene.add(im);
+}
+function church() {
+  const { y, tower, nave, choir } = CHURCH, C = p => V(...[mean(p)[0], 0, mean(p)[1]]);
+  put('church', prism(grow(nave, .5), 0, y)); put('church', prism(nave, 0, 9.5 + y)); let r = roofFaces(nave, 9.5 + y, 0), ref = C(nave).setY(10); put('roof', tris(r.faces.flatMap(fan), ref)); put('church', tris(r.ends.flatMap(fan), ref));
+  put('church', prism(choir, 0, 8 + y)); const cc = [16.2, 13.6 + y, -27], o = grow(choir, .3); put('roof', tris(o.map((a, i) => { const b = o[(i + 1) % o.length]; return [[a[0], 8 + y, a[1]], [b[0], 8 + y, b[1]], cc]; }), V(18, 8, -27)));
+  put('church', prism(grow(tower, .35), 0, 2)); put('church', prism(tower, 0, 22 + y)); for (const h of [8, 14.7, 21.6]) put('line', prism(grow(tower, .22), h + y, h + y + .35));
+  const t = grow(tower, .3), a = mean(tower); put('roof', tris(t.map((p, i) => { const b = t[(i + 1) % 4]; return [[p[0], 22 + y, p[1]], [b[0], 22 + y, b[1]], [a[0], 36, a[1]]]; }), V(a[0], 24, a[1])));
+  for (let i = 0; i < 6; i++) for (const s of [-1, 1]) put('church', box(.8, 7.4, 1.1, -8.6 + i * 4.7, 0, -27 + s * 7.5)); // buttresses, between the windows
+}
+const PROP = {
+  cart: () => [['wood', box(1.5, .12, 2.8, 0, .8)], ['wood', box(1.5, .5, .06, 0, .9, 1.4)], ['wood', box(.06, .5, 2.8, .75, .9)], ['wood', box(.06, .5, 2.8, -.75, .9)], ...[-1, 1].map(s => ['wood', new THREE.CylinderGeometry(.62, .62, .1, 16).rotateZ(PI / 2).translate(s * .9, .62, .1)]), ['wood', box(.09, .09, 1.9, .4, .75, 2.3)], ['wood', box(.09, .09, 1.9, -.4, .75, 2.3)]],
+  crates: () => [['wood', box(1.1, .65, .7)], ['wood', box(.8, .55, .6, .95, 0, .1, .3)], ['wood', box(.9, .5, .6, .1, .65, 0, .2)]],
+  barrels: () => [[0, 0], [.72, .1], [.3, .62]].map(([x, z]) => ['wood', cyl(.3, .3, .9).translate(x, 0, z)]),
+  steps: () => [['pave', box(1.8, .5, .9)], ['pave', box(1.8, .25, 1.4)]],
+  bags: () => [0, 1, 2, 3].flatMap(k => Array.from({ length: 7 - (k & 1) }, (_, i) => ['prop', new THREE.CapsuleGeometry(.14, .38, 2, 6).rotateZ(PI / 2).translate((i - 3 + (k & 1) * .5) * .56, .13 + k * .22, -((i - 3 + (k & 1) * .5) ** 2) * .06 + .2)])),
+  barricade: () => [['wood', box(2, .8, .7, -2.6, 0, .1, .15)], ['wood', box(1.2, 1.5, .6, -1.1, 0, 0, -.1)], ['wood', box(1.5, .7, 1, -3.9, 0, -.2, .4)], ['wood', box(3, .12, .3, -2.2, 1, 0, .1)], ['wood', box(.9, .6, .9, -.2, 0, .3, .6)]],
+  fountain: () => [['prop', cyl(3, 3.1, .7, 8)], ['prop', cyl(3.5, 3.6, .2, 8)], ['prop', cyl(.45, .6, 2.2, 8)], ['prop', cyl(1, .4, .35, 12).translate(0, 2.2, 0)], ['prop', cyl(.18, .3, 1.7, 8).translate(0, 2.5, 0)]],
+  column: () => [['prop', cyl(.65, .7, 3, 18)], ['prop', cyl(.1, .85, .6, 18).translate(0, 3, 0)]],
+  kiosk: () => [['wood', box(2.2, 2.5, 1.8)], ['roof', box(2.8, .15, 2.4, 0, 2.5)]],
+  truck: () => [['prop', box(2, .18, 5.6, 0, .62)], ['prop', box(1.9, 1.25, 1.5, 0, .8, -1.5)], ['prop', box(1.1, .8, 1.25, 0, .7, -2.75)], ['prop', box(2.2, .7, 3.1, 0, .85, 1.1)], ...[[-1, -2.2], [1, -2.2], [-1, 1.7], [1, 1.7]].map(([x, z]) => ['deGear', new THREE.CylinderGeometry(.45, .45, .28, 14).rotateZ(PI / 2).translate(x * .92, .45, z)])],
+};
+function props() {
+  for (const [k, x, z, r] of COVER) { const y = pave(x, z); for (const [t, g] of PROP[k]()) put(t, g.rotateY(r).translate(x, y, z)); }
+  for (const [x1, z1, x2, z2, h] of WALLS) { const L = hypot(x2 - x1, z2 - z1), r = -Math.atan2(z2 - z1, x2 - x1); put('wall2', box(L, h, .3, (x1 + x2) / 2, 0, (z1 + z2) / 2, r)); put('line', box(L, .12, .42, (x1 + x2) / 2, h, (z1 + z2) / 2, r)); }
+  for (const [x, z, w, d, h, r] of SHEDS) { put('wall2', box(w, h, d, x, 0, z, r)); const c = cos(r), s = sin(r), p = [[-w / 2, d / 2], [w / 2, d / 2], [w / 2, -d / 2], [-w / 2, -d / 2]].map(([u, v]) => [x + u * c + v * s, z - u * s + v * c]), f = roofFaces(p, h, w < d ? 1 : 0, .25); put('roof', tris(f.faces.flatMap(fan), V(x, h, z))); put('wall2', tris(f.ends.flatMap(fan), V(x, h, z))); }
+  for (const [x, z] of TREES) { const y = pave(x, z), h = 2.6 + hash(x, z) * .6; put('tree', cyl(.16, .24, h, 8).translate(x, y, z)); for (let i = 0; i < 6; i++) { const a = i * 1.05 + hash(x, i) * .8, l = 1.6 + hash(z, i) * 1.4; put('tree', limb([x, y + h - .1, z], [x + cos(a) * l * .55, y + h + l * .85, z + sin(a) * l * .55], .1, .03)); } }
+  for (const [x, z] of LAMPS) { const y = pave(x, z); put('prop', cyl(.05, .09, 4, 8).translate(x, y, z)); put('prop', cyl(.2, .12, .45, 6).translate(x, y + 4, z)); }
+  // Openings the defenders fire from
+  for (const [x, z, dx, dz, , y] of DE) if (y === 3) { const s = z < -19.9 && z > -20; put('hole', box(s ? 1.4 : 1.1, s ? 3 : 1.6, .12, x, y + .85, z, s ? 0 : PI / 2)); put('line', box(s ? 1.7 : 1.35, .12, .3, x, y + .73, z, s ? 0 : PI / 2)); if (s) put('hole', new THREE.CylinderGeometry(.7, .7, .12, 20, 1, false, -PI / 2, PI).rotateX(-PI / 2).translate(x, y + 3.85, z)); }
+  put('hole', box(1.6, 2.8, .12, -13.5, 16.3, -23.5));
+}
+
+/* ───────── 4. Soldiers and tank ───────── */
+function limb(a, b, r1, r2 = r1, n = 8) { const A = V(...a), B = V(...b), L = A.distanceTo(B), g = new THREE.CylinderGeometry(r2, r1, L, n).translate(0, L / 2, 0); return g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), B.sub(A).normalize())).translate(...a); }
+const ball = (p, r, sy = 1) => new THREE.SphereGeometry(r, 12, 9).scale(1, sy, 1).translate(...p);
+// Joints per pose, facing +z, metres. 1.75 m tall when standing, helmet included.
+// Index 0 is the supporting (left, +x) side, 1 the trigger side. Hands are put on the rifle below.
+const POSE = {
+  stand: { hip: [0, .9, 0], neck: [0, 1.41, .04], head: [0, 1.58, .06], knee: [[-.12, .48, .05], [.13, .48, .1]], foot: [[-.14, .05, -.08], [.17, .05, .12]], hand: [[-.1, 1.12, .42], [.16, 1, .16]], elbow: [[-.3, 1.12, .16], [.32, 1.08, -.02]], gun: [[.17, .98, .02], [-.16, 1.2, .72]] },
+  aim: { hip: [0, .87, -.05], neck: [0, 1.38, .06], head: [.03, 1.55, .13], knee: [[-.14, .47, .14], [.15, .46, -.1]], foot: [[-.16, .05, .14], [.2, .05, -.3]], hand: [[-.04, 1.4, .58], [.11, 1.38, .26]], elbow: [[-.2, 1.2, .34], [.36, 1.26, .12]], gun: [[.11, 1.41, .06], [.06, 1.45, 1.12]] },
+  run: { hip: [0, .86, 0], neck: [0, 1.32, .22], head: [0, 1.48, .3], knee: [[-.12, .56, .34], [.13, .42, -.08]], foot: [[-.12, .16, .26], [.13, .2, -.46]], hand: [[-.14, 1.08, .52], [.18, .9, .22]], elbow: [[-.32, 1.02, .24], [.34, 1, .02]], gun: [[.2, .86, .06], [-.22, 1.16, .74]] },
+  kneel: { hip: [0, .5, -.12], neck: [0, 1.01, 0], head: [.02, 1.18, .08], knee: [[-.14, .54, .3], [.14, .08, .02]], foot: [[-.15, .05, .3], [.15, .08, -.42]], hand: [[-.04, 1.02, .52], [.11, 1.01, .22]], elbow: [[-.18, .8, .3], [.33, .86, .08]], gun: [[.11, 1.04, .02], [.06, 1.08, 1.08]] },
+  prone: { hip: [0, .16, -.5], neck: [0, .3, .02], head: [.02, .42, .14], knee: [[-.18, .1, -.92], [.2, .1, -.9]], foot: [[-.26, .08, -1.34], [.28, .08, -1.32]], hand: [[-.06, .3, .5], [.1, .28, .24]], elbow: [[-.3, .08, .26], [.32, .08, .16]], gun: [[.1, .32, .02], [.05, .35, 1.1]] },
+};
+for (const p of Object.values(POSE)) { // mirror to right-handed, then lay both hands on the weapon
+  const X = a => { a[0] *= -1; }; X(p.neck); X(p.head); for (const k of ['knee', 'foot', 'elbow', 'gun']) p[k].forEach(X);
+  const [a, b] = p.gun, L = hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), on = (t, y) => [lerp(a[0], b[0], t / L), lerp(a[1], b[1], t / L) + y, lerp(a[2], b[2], t / L)]; p.hand = [on(.5, -.035), on(.17, -.05)];
+}
+function soldier(pose, us) {
+  const sill = pose === 'sill', p = POSE[sill ? 'aim' : pose], // sill: a man at a window, cut off below the belt
+   A = [], G = [], up = V(...p.neck).sub(V(...p.hip)).normalize(), side = V(1, 0, 0), back = V().crossVectors(side, up).negate(), at = (o, u, b, s = 0) => V(...o).addScaledVector(up, u).addScaledVector(back, b).addScaledVector(side, s).toArray();
+  const plate = (w, h, d, o, u, b, s = 0) => new THREE.BoxGeometry(w, h, d).applyMatrix4(new THREE.Matrix4().makeBasis(side, up, back.clone().negate()).setPosition(...at(o, u, b, s)));
+  A.push(limb(at(p.hip, -.06, 0), at(p.neck, -.04, 0), .165, .185, 12).scale(1, 1, 1), ball(at(p.neck, -.06, 0), .185, .5), ball(p.head, .1, 1.15), limb(p.neck, p.head, .06));
+  for (const i of [0, 1]) { const s = i ? -1 : 1, h = at(p.hip, -.02, 0, s * .1), sh = at(p.neck, -.08, 0, s * .2); if (!sill) A.push(limb(h, p.knee[i], .095, .07), limb(p.knee[i], p.foot[i], .068, .055), ball(p.knee[i], .07)); A.push(ball(sh, .085), limb(sh, p.elbow[i], .07, .055), limb(p.elbow[i], p.hand[i], .055, .042), ball(p.hand[i], .05)); const f = p.foot[i]; if (!sill) G.push(box(.1, .1, .27, f[0], f[1] - .05, f[2] + .05)); }
+  // Helmet: M1 is round with a short rim; the German one flares over the ears and neck
+  const h = p.head; G.push(new THREE.SphereGeometry(.142, 14, 8, 0, 2 * PI, 0, PI * .52).scale(1, 1.08, 1.12).translate(h[0], h[1] + .02, h[2]));
+  G.push(us ? new THREE.CylinderGeometry(.142, .158, .03, 14).scale(1, 1, 1.12).translate(h[0], h[1] + .012, h[2]) : new THREE.CylinderGeometry(.14, .186, .085, 14, 1, true).scale(1, 1, 1.14).translate(h[0], h[1] - .02, h[2] - .015));
+  // Kit: American haversack, canteen, cartridge belt; German breadbag, mess tin, gas-mask canister, Y-straps
+  G.push(plate(.38, .075, .3, p.hip, .06, 0)); if (us) { G.push(plate(.27, .36, .13, p.neck, -.24, .2), plate(.12, .17, .08, p.hip, -.03, .1, .2), plate(.035, .24, .05, p.neck, -.24, .285, .06)); } else { G.push(plate(.22, .2, .08, p.hip, -.03, .17, .1), plate(.14, .16, .1, p.hip, .02, .25, .08)); const c = new THREE.CylinderGeometry(.06, .06, .27, 10).rotateZ(1.1), q = at(p.hip, .1, .2, -.06); G.push(c.translate(...q), plate(.035, .42, .02, p.neck, -.2, .185)); }
+  // Rifle: stock, receiver, barrel. About 1.1 m
+  const [a, b] = p.gun, e = V(...b).sub(V(...a)).normalize(), on = t => V(...a).addScaledVector(e, t).toArray(), drop = on(0); drop[1] -= .06; G.push(limb(drop, on(.3), .042, .03, 6), limb(on(.28), on(.78), .032, .024, 6), limb(on(.7), on(1.1), .012, .011, 6)); if (us) G.push(ball(on(1.02), .018)); else G.push(limb(on(.36), [on(.36)[0] + .09, on(.36)[1] + .01, on(.36)[2]], .011, .011, 5));
+  const m = l => mergeGeometries(l.map(g => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); return g; })); return [m(A), m(G)];
+}
+function troops() {
+  const o = new THREE.Object3D(); for (const [list, us] of [[US, true], [DE, false]]) for (const pose of [...Object.keys(POSE), 'sill']) {
+    const s = list.filter(a => a[4] === pose); if (!s.length) continue; const gs = soldier(pose, us); gs.forEach((g, k) => { const im = new THREE.InstancedMesh(g, TONE[(us ? 'us' : 'de') + (k ? 'Gear' : '')], s.length); s.forEach(([x, z, dx, dz, , y], i) => { o.position.set(x, y ?? ground(x, z), z); o.rotation.set(0, Math.atan2(dx, dz), 0); o.updateMatrix(); im.setMatrixAt(i, o.matrix); }); im.castShadow = im.receiveShadow = true; im.frustumCulled = false; scene.add(im); });
+  }
+}
+// Medium tank, M4 series: 5.9 m long, 2.62 m wide, 2.74 m to the turret roof
+function tank() {
+  const T = new THREE.Group(), tur = new THREE.Group(), add = (p, g, m = TONE.us) => { const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; p.add(o); return o; };
+  const side = (pts, w, x = 0) => { const s = new THREE.Shape(pts.map(q => new THREE.Vector2(...q))); return new THREE.ExtrudeGeometry(s, { depth: w, bevelEnabled: false }).translate(0, 0, -w / 2).rotateY(-PI / 2).translate(x, 0, 0); }; // points are [forward, up]
+  add(T, side([[-2.75, .75], [-2.85, 1.25], [-2.6, 1.95], [1.55, 1.95], [2.72, 1.05], [2.95, .78], [2.6, .45], [-2.4, .45]], 1.8)); add(T, side([[-2.8, 1.2], [-2.6, 1.95], [1.55, 1.95], [2.35, 1.2]], 2.6));
+  for (const x of [-1.04, 1.04]) { add(T, side([[-2.75, .8], [-2.2, .98], [2.2, 1.02], [2.75, .85], [2.8, .55], [1.95, 0], [-1.95, 0], [-2.75, .5]], .42, x), TONE.usGear); for (let i = 0; i < 6; i++) add(T, new THREE.CylinderGeometry(.255, .255, .1, 18).rotateZ(PI / 2).translate(x + Math.sign(x) * .22, .3, -1.7 + i * .62 + (i & 1 ? -.08 : .08)), TONE.us); add(T, new THREE.CylinderGeometry(.33, .33, .1, 16).rotateZ(PI / 2).translate(x + Math.sign(x) * .22, .7, 2.38)); }
+  add(T, box(.36, .06, .5, -.5, 1.95, 1.25)); add(T, box(.36, .06, .5, .5, 1.95, 1.25)); add(T, box(1.7, .3, .55, 0, 1.5, -2.68), TONE.usGear); add(T, ball([.62, 1.55, 2.02], .14), TONE.usGear);
+  tur.position.set(0, 1.95, .25); T.add(tur); add(tur, new THREE.CylinderGeometry(.86, 1.02, .68, 22).scale(1, 1, 1.12).translate(0, .37, -.05)); add(tur, new THREE.CylinderGeometry(.6, .86, .1, 22).scale(1, 1, 1.12).translate(0, .75, -.05)); add(tur, box(1.25, .42, .62, 0, .22, -1.15)); add(tur, box(1, .5, .3, 0, .12, .96)); add(tur, limb([0, .38, 1], [0, .38, 2.92], .075, .055, 12), TONE.usGear); add(tur, new THREE.CylinderGeometry(.34, .36, .14, 18).translate(.4, .86, -.25)); add(tur, limb([.42, 1.12, -.75], [.42, 1.18, .55], .03, .02), TONE.usGear); add(tur, cyl(.025, .03, .3, 6).translate(.42, .85, -.45), TONE.usGear);
+  const bb = new THREE.Box3().setFromObject(T), hull = new THREE.Box3(); T.children.forEach(c => c !== tur && hull.expandByObject(c)); TANK.size = [hull.max.z - hull.min.z, bb.max.x - bb.min.x, 1.95 + .8].map(v => +v.toFixed(2)); // hull length, width, turret roof
+  T.position.set(TANK.x, 0, TANK.z); T.rotation.y = TANK.rot; tur.rotation.y = TANK.turret; scene.add(T);
+}
+
+/* ───────── 5. Board, plinth, planning overlays ───────── */
+function board() {
+  put('road', new THREE.PlaneGeometry(120, 120, 1, 1).rotateX(-PI / 2)); for (const [h, p] of PAVE) put('pave', prism(p, .001, h));
+  // Cut faces: paving, sand bed, town fill, loam, gravel, clay, chalk. Boundaries meet at the corners.
+  const L = [[0, '#6f6f6d'], [.35, '#a7a5a0'], [.75, '#6b6864'], [2.3, '#8a8782'], [3.9, '#a09d97'], [4.8, '#7a7771'], [6.6, '#b4b2ad']], bot = 8.2, depth = (i, x, z) => !i ? 0 : i >= L.length ? bot : L[i][0] + (fbm(x * .07 + i * 13, z * .07 + i * 5) - .5) * min(2, i * .42) + (noise(x * .6 + i, z * .6) - .5) * .12;
+  const ring = [], N = 120; for (let s = 0; s < 4; s++) for (let i = 0; i < N; i++) { const t = -HALF + 120 * i / N; ring.push(s === 0 ? [t, HALF] : s === 1 ? [HALF, -t] : s === 2 ? [-t, -HALF] : [-HALF, t]); }
+  L.forEach(([, c], k) => { const P = []; ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length], y = [depth(k, ...a), depth(k, ...b), depth(k + 1, ...b), depth(k + 1, ...a)].map(v => -v); P.push(a[0], y[0], a[1], a[0], y[3], a[1], b[0], y[2], b[1], a[0], y[0], a[1], b[0], y[2], b[1], b[0], y[1], b[1]); }); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, grey(c)); m.receiveShadow = true; scene.add(m); });
+  put('base', box(121.6, .7, 121.6, 0, -8.9)); put('base', box(125, 3.2, 125, 0, -12.1)); put('base', box(127, .6, 127, 0, -12.7));
+  const cv = document.createElement('canvas'), g = cv.getContext('2d'); cv.width = cv.height = 512; g.shadowColor = '#000'; g.shadowBlur = 60; g.shadowOffsetX = 1012; g.shadowOffsetY = 1000; g.fillRect(-1000 + 128, -1000 + 128, 256, 256);
+  const f = new THREE.Mesh(new THREE.PlaneGeometry(260, 260).rotateX(-PI / 2).translate(0, -12.72, 0), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, opacity: .55, depthWrite: false })); scene.add(f);
+}
+const plan = new THREE.Group(), grid = new THREE.Group();
+function overlays() {
+  const mat = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, side: 2, toneMapped: false }), us = mat('#3f86c9', .55), de = mat('#c9502f', .17);
+  for (const r of ROUTE) { // ribbon that follows the ground, ending in an arrow head
+    const c = new THREE.CatmullRomCurve3(r.at.map(p => V(p[0], 0, p[1])), false, 'catmullrom', .12), N = 220, P = [], I = [], hw = r.w / 2, len = c.getLength(), head = r.w * 1.6 + 1; for (let i = 0; i <= N; i++) { const u = i / N, p = c.getPointAt(u), t = c.getTangentAt(u), left = (1 - u) * len, w = left < head ? hw * 2.4 * left / head : hw; for (const s of [-1, 1]) { const x = p.x + t.z * w * s, z = p.z - t.x * w * s; P.push(x, ground(x, z) + .07, z); } if (i < N) { const k = i * 2; I.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); plan.add(new THREE.Mesh(g, us)); r.curve = c;
+  }
+  for (const m of MG) { const a = Math.atan2(m.aim[0], m.aim[1]), h = m.arc / 2 * PI / 180, P = [m.x, .4, m.z], I = [], N = 24; for (let i = 0; i <= N; i++) { const b = a - h + 2 * h * i / N; P.push(m.x + sin(b) * m.r, .4, m.z + cos(b) * m.r); if (i) I.push(0, i, i + 1); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); plan.add(new THREE.Mesh(g, de)); }
+  const P = []; for (let i = -60; i <= 60; i += 10) P.push(i, .2, -60, i, .2, 60, -60, .2, i, 60, .2, i); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); grid.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: .6 }))); grid.visible = false; scene.add(plan, grid);
+}
+const TAGS = [['교회', 3, 18, -27], ['중앙 광장', 5, .5, -8, 'min'], ['남쪽 대로', street(54), .5, 57], ['무너진 건물 1', -6, 11, 43, 'min'], ['무너진 건물 2', 11, 13, 19, 'min'], ['무너진 건물 3', 32, 14, -20, 'min'], ['서쪽 골목', -27, 1, 24, 'min'], ['동쪽 골목', 28.3, 1, 21, 'min'],
+  ['1분대 12명', 1, 2.6, 31, 'us'], ['2분대 12명', 20, 2.6, 36.8, 'us'], ['3분대 12명', -26.8, 2.6, 41, 'us'], ['전차', 5.5, 3.6, 43.6, 'us'], ['소대 본부 5명', 7, 2.4, 52, 'us'], ['종탑 기관총', -13.5, 20, -23.4, 'de'], ['교회 앞 5명', 1, 2, -16, 'de'], ['2층 진지', -24.6, 6.4, -8.4, 'de'], ['2층 진지', 26, 6.4, 1, 'de']];
+
+/* ───────── 6. Camera, light, picture ───────── */
+const renderer = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: false, powerPreference: 'high-performance' }), camera = new THREE.PerspectiveCamera(FOV, 1, 1, 900);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.info.autoReset = false; renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.6; scene.background = new THREE.Color('#74787b');
+const VIEW = { far: { t: [4, -4, 5], fit: [176, 138], az: 20 }, mid: { t: [2.5, 1.5, 5], d: 132, az: 10 }, near: { t: [3.4, 1.1, 37.4], d: 30, az: 26 }, max: { t: [.5, .8, 28.9], d: 9, az: 48 } };
+let ctl, rt, gtao, out, spare, fly = null, W = 1, H = 1, dpr = min(devicePixelRatio, 2);
+function lights() {
+  // Neutral white for now; only the direction is a proposal: mid-November afternoon, sun in the south-west
+  const az = 236 * PI / 180, el = 24 * PI / 180, s = new THREE.DirectionalLight('#fff', 3.4); s.position.set(sin(az) * cos(el), sin(el), -cos(az) * cos(el)).multiplyScalar(150); s.castShadow = true; s.shadow.mapSize.set(4096, 4096); Object.assign(s.shadow.camera, { left: -88, right: 88, top: 62, bottom: -62, near: 20, far: 300 }); s.shadow.bias = -.0004; s.shadow.normalBias = .06; scene.add(s, new THREE.HemisphereLight('#f2f5f8', '#8d8a85', 1.7));
+}
+function resize() {
+  W = innerWidth; H = innerHeight; renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); const w = floor(W * dpr), h = floor(H * dpr); camera.aspect = W / H; camera.updateProjectionMatrix();
+  rt?.dispose(); rt?.depthTexture.dispose(); spare?.dispose(); rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4 }); rt.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); spare = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType });
+  if (!gtao) { gtao = new GTAOPass(scene, camera, w, h); gtao.updateGtaoMaterial({ radius: 1.6, distanceExponent: 1.4, thickness: 1.5, scale: 1.25, samples: 16, screenSpaceRadius: false }); gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, rings: 2, samples: 12 }); out = new OutputPass(); out.renderToScreen = true; }
+  if (ctl) ctl.maxDistance = max(460, place(VIEW.far).p.distanceTo(V(...VIEW.far.t)) * 1.05);
+  gtao.setSize(w, h); gtao.setGBuffer(rt.depthTexture, undefined);
+}
+const place = v => { const a = v.az * PI / 180, e = ELEV * PI / 180, k = Math.tan(FOV * PI / 360), t = V(...v.t), d = v.fit ? max(v.fit[0] / (2 * k * camera.aspect), v.fit[1] / (2 * k)) : v.d * max(1, 1.1 / camera.aspect); return { t, p: V(sin(a) * cos(e), sin(e), cos(a) * cos(e)).multiplyScalar(d).add(t) }; };
+function view(k, now) { const v = place(VIEW[k]); if (now || calm) { ctl.target.copy(v.t); camera.position.copy(v.p); fly = null; } else fly = { ...v, u: 0, t0: ctl.target.clone(), p0: camera.position.clone() }; }
+function step(dt) {
+  if (fly) { fly.u = min(1, fly.u + dt / 1.4); const e = fly.u * fly.u * (3 - 2 * fly.u), a = new THREE.Spherical().setFromVector3(fly.p0.clone().sub(fly.t0)), b = new THREE.Spherical().setFromVector3(fly.p.clone().sub(fly.t)); ctl.target.lerpVectors(fly.t0, fly.t, e); a.radius *= (b.radius / a.radius) ** e; a.phi = lerp(a.phi, b.phi, e); let d = b.theta - a.theta; d -= Math.round(d / (2 * PI)) * 2 * PI; a.theta += d * e; camera.position.setFromSpherical(a).add(ctl.target); if (fly.u === 1) fly = null; }
+  ctl.update(); const t = ctl.target, q = t.clone().clamp(V(-58, 0, -58), V(58, 14, 58)); camera.position.add(q).sub(t); t.copy(q);
+  const d = camera.position.distanceTo(t); camera.near = max(.4, d - 110); camera.far = d + 420; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); CUT.uD.value = d; CUT.uCut.value = clamp((66 - d) / 12, 0, 1);
+}
+function hud() {
+  const d = camera.position.distanceTo(ctl.target), px = H / 2 / Math.tan(FOV * PI / 360) / d, n = [.5, 1, 2, 5, 10, 20, 50].findLast(m => m * px < 210) ?? .5; $('#scale i').style.width = n * px + 'px'; $('#scale span').textContent = n + ' m'; $('#cam').textContent = `화각 ${FOV}°, 내려다보는 각 ${Math.round(90 - ctl.getPolarAngle() * 180 / PI)}°, 거리 ${Math.round(d)} m`;
+  const v = V(); for (const t of TAGS) { if (d > 600) { t.el.style.visibility = 'hidden'; continue; } v.set(t[1], t[2], t[3]).project(camera); const on = abs(v.x) < 1.05 && abs(v.y) < 1.05; t.el.style.visibility = on ? '' : 'hidden'; if (on) t.el.style.transform = `translate(${(v.x + 1) * W / 2}px,${(1 - v.y) * H / 2}px) translate(-50%,-100%)`; }
+}
+function draw() { renderer.info.reset(); renderer.setRenderTarget(rt); renderer.render(scene, camera); gtao.render(renderer, spare, rt, 0, false); out.render(renderer, null, spare, 0, false); hud(); }
+// Layout self-check: overlapping footprints, people or routes inside walls
+function check() {
+  const bad = [], solid = [...BLD, { id: 'nave', p: CHURCH.nave }, { id: 'tower', p: CHURCH.tower }], shrink = p => grow(p, -.12), hit = (x, z) => solid.find(b => inside(shrink(b.p), x, z))?.id;
+  solid.forEach((a, i) => solid.forEach((b, j) => { if (i !== j) { const p = shrink(a.p); for (let k = 0; k < p.length; k++) for (let u = 0; u < 1; u += .05) { const q = p[(k + 1) % p.length], x = lerp(p[k][0], q[0], u), z = lerp(p[k][1], q[1], u); if (inside(shrink(b.p), x, z)) { bad.push(`${a.id} overlaps ${b.id}`); return; } } } }));
+  US.forEach(([x, z], i) => { const h = hit(x, z); if (h) bad.push(`US ${i} inside ${h}`); if (hypot(x - TANK.x, z - TANK.z) < 1.9) bad.push(`US ${i} in tank`); }); DE.forEach(([x, z, , , , y], i) => { const h = hit(x, z); if (h && !y) bad.push(`DE ${i} inside ${h}`); });
+  ROUTE.forEach(r => { for (let u = 0; u <= 1; u += .005) { const p = r.curve.getPointAt(u), t = r.curve.getTangentAt(u); for (const s of [-1, 1]) { const h = hit(p.x + t.z * s * r.w * .55, p.z - t.x * s * r.w * .55); if (h) { bad.push(`${r.name} route crosses ${h} at ${p.x.toFixed(1)},${p.z.toFixed(1)}`); return; } } } });
+  WALLS.forEach((w, i) => ROUTE.forEach(r => { for (let u = 0; u <= 1; u += .003) { const p = r.curve.getPointAt(u), dx = w[2] - w[0], dz = w[3] - w[1], k = clamp(((p.x - w[0]) * dx + (p.z - w[1]) * dz) / (dx * dx + dz * dz), 0, 1); if (hypot(p.x - w[0] - dx * k, p.z - w[1] - dz * k) < .5) { bad.push(`${r.name} route touches wall ${i}`); return; } } }));
+  const RAD = { fountain: 3.6, truck: 2.2, cart: 1.2, kiosk: 1.5 }; COVER.forEach(([k, x, z]) => { const r = RAD[k] ?? .7; for (let u = 0; u <= 1; u += .005) { const p = ROUTE[3].curve.getPointAt(u); if (hypot(p.x - x, p.z - z) < r + 1.35) { bad.push(`tank lane hits ${k} at ${x},${z}`); break; } } if (k !== 'bags') ROUTE.slice(0, 3).forEach(q => { for (let u = 0; u <= 1; u += .003) { const p = q.curve.getPointAt(u); if (hypot(p.x - x, p.z - z) < r * .9 + .25) { bad.push(`${q.name} route hits ${k} at ${x},${z}`); break; } } }); [...US, ...DE].forEach(a => { if (!a[5] && hypot(a[0] - x, a[1] - z) < r * .8 && k !== 'bags') bad.push(`soldier ${a[0]},${a[1]} in ${k}`); }); });
+  const S = g => { g.computeBoundingBox(); const b = g.boundingBox; return +(b.max.y - b.min.y).toFixed(2); }; return { bad, us: US.length, de: DE.length, tank: TANK.size, standing: S(mergeGeometries(soldier('stand', true))), calls: renderer.info.render.calls, tris: renderer.info.render.triangles };
+}
+
+/* ───────── 7. Start ───────── */
+function ui() {
+  const c = renderer.domElement; for (const t of TAGS) { t.el = document.createElement('b'); t.el.textContent = t[0]; if (t[4]) t.el.className = t[4]; $('#tags').append(t.el); }
+  addEventListener('resize', resize); for (const e of ['pointerdown', 'wheel']) c.addEventListener(e, () => fly = null, { passive: true }); document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => view(b.dataset.v));
+  const flip = (id, f) => $(id).onclick = e => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', on); f(on); }; flip('#names', on => $('#tags').classList.toggle('off', !on)); flip('#plan', on => plan.visible = on); flip('#grid', on => grid.visible = on);
+}
+let last = 0; function loop(n) { requestAnimationFrame(loop); if (document.hidden) return; const dt = min(.05, (n - last) / 1000); last = n; step(dt); draw(); }
+function start() {
+  if (!renderer.capabilities.isWebGL2) throw 0;
+  board(); BLD.forEach((b, i) => b.ruin ? ruin(b) : house(b, i)); church(); mounds(); props(); flush(); troops(); tank(); overlays(); lights();
+  ctl = new OrbitControls(camera, renderer.domElement); Object.assign(ctl, { enableDamping: !calm, dampingFactor: .08, minDistance: 9, maxDistance: 460, minPolarAngle: .2, maxPolarAngle: 1.36, zoomSpeed: .9, screenSpacePanning: false }); ui(); resize(); view('far', true); renderer.shadowMap.needsUpdate = true; step(0); draw(); $('#load').remove(); if (!self.__still) requestAnimationFrame(loop);
+}
+self.__town = { step, draw, view, check, camera, VIEW, plan, grid, get ctl() { return ctl; }, info: renderer.info };
+try { start(); } catch (e) { console.error(e); $('#load p').textContent = '3D 화면을 만들지 못했습니다. WebGL2를 지원하는 최신 브라우저에서 다시 열어 주세요.'; }
+</script></body></html>
