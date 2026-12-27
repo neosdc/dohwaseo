@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>1944년 늦가을, 시가전</title>
-<meta name="claude:search" content="Interactive 3D diorama of a fictional western European town in late autumn 1944, staged like a frame from a real-time tactics game. This is the grey blockout: a 120 m square with a church, plaza, brick town houses, two alleys, three ruins, an American rifle platoon with one tank and German defenders. Orbit and zoom, jump between far, middle and close views, and toggle names, routes and a 10 m grid. Three.js scene, Korean interface.">
+<meta name="claude:search" content="Interactive 3D diorama of a fictional western European town in late autumn 1944, staged like a frame from a real-time tactics game. A 120 m square on a plinth with cut strata: church, plaza, brick and plaster town houses, two alleys and three ruins whose floors, wallpaper and furniture show in section, wet cobbles and low warm sun. The American platoon, tank and German defenders are still mannequins. Orbit and zoom, jump between far, middle and close views, and toggle names, routes and a 10 m grid. Three.js scene, Korean interface.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&family=Playfair+Display:wght@700&display=swap">
 <style>
-:root{color-scheme:dark;--bg:#6f7274;--ink:#f4f2ec;--dim:#c3c4c0;--pan:#1f2224e8;--on:#e4dcc6;--onink:#1c1d1c;--us:#8fc0ee;--de:#f0a184}
+:root{color-scheme:dark;--bg:#2b2f33;--ink:#f4f2ec;--dim:#c3c4c0;--pan:#1f2224e8;--on:#e4dcc6;--onink:#1c1d1c;--us:#8fc0ee;--de:#f0a184}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all}
 button{font:inherit;font-size:15px;color:inherit;background:none;border:0;cursor:pointer;min-height:44px;padding:0 14px;border-radius:5px;white-space:nowrap}
@@ -27,12 +27,12 @@ button[aria-pressed=true]{background:var(--on);color:var(--onink)}
 #tags.off{display:none}
 @media(max-width:640px){#info{left:8px;top:8px;padding:9px 12px}#bar{left:8px;right:8px;bottom:8px}#bar>div{flex:1 1 100%}#bar button{flex:1;padding:0 4px;font-size:14px}#tags b.min{display:none}}
 </style></head><body>
-<canvas id="c" aria-label="1944년 늦가을 서유럽 소도시 시가전 디오라마의 회색 배치 모형"></canvas>
-<div id="tags" aria-hidden="true"></div>
-<section id="info"><h1>1944년 늦가을, 시가전</h1><p>1단계: 배치·카메라·축척</p><p id="cam"></p><div id="scale"><i></i><span></span></div></section>
+<canvas id="c" aria-label="1944년 늦가을 서유럽 소도시 시가전 디오라마"></canvas>
+<div id="tags" class="off" aria-hidden="true"></div>
+<section id="info"><h1>1944년 늦가을, 시가전</h1><p>2단계: 건물·파손·재질·조명</p><p id="cam"></p><div id="scale"><i></i><span></span></div></section>
 <div id="bar">
  <div id="views"><button data-v="far">원경</button><button data-v="mid">중경</button><button data-v="near">근경</button><button data-v="max">최대 확대</button></div>
- <div><button id="names" aria-pressed="true">이름표</button><button id="plan" aria-pressed="true">작전 경로</button><button id="grid" aria-pressed="false">10 m 격자</button></div>
+ <div><button id="names" aria-pressed="false">이름표</button><button id="plan" aria-pressed="false">작전 경로</button><button id="grid" aria-pressed="false">10 m 격자</button></div>
 </div>
 <div id="load"><h1>1944년 늦가을, 시가전</h1><p>모형을 놓는 중</p></div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
@@ -40,6 +40,7 @@ button[aria-pressed=true]{background:var(--on);color:var(--onink)}
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
@@ -106,6 +107,10 @@ const PAVE = [
   [.3, [[-19, -17.6], [24.4, -17.6], [24.4, -36], [-19, -36]]],
 ];
 
+// Unpaved ground inside the blocks: mud, thin grass, allotments. Same format as PAVE.
+const YARD = [[.16, [[-24.9, 24.6], [-14, 25], [-12, 38], [-10, 50], [-9.7, 59.98], [-24.9, 59.98]]], [.16, [[7.3, 25.2], [26.2, 23.6], [26.2, 34.6], [8.9, 35.1]]], [.16, [[22.5, 39.4], [59.98, 38.4], [59.98, 59.98], [24, 59.98]]], [.16, [[30.4, 7], [59.98, 3], [59.98, 38.2], [30.4, 38.2]]],
+  [.16, [[-59.98, 20], [-28.8, 18.8], [-28.8, 59.98], [-59.98, 59.98]]], [.16, [[-59.98, -11], [-36, -13], [-35, -36], [-23.6, -36.4], [-24.2, -59.98], [-59.98, -59.98]]], [.16, [[28.9, -42.8], [59.98, -42.6], [59.98, -59.98], [-14, -59.98], [-14, -53.8], [28.9, -53.8]]], [.16, [[38, -26.6], [59.98, -26.6], [59.98, -34.7], [38, -34.7]]]];
+
 // Yard walls: [x1, z1, x2, z2, height]
 const WALLS = [[-25.2, 24.7, -25.2, 40, 2.2], [-25.2, 43.5, -25.2, 57.4, 2.2], [-25.2, 57.4, -10, 57.4, 2.2], [-28.3, 19, -28.3, 30, 2.2], [-28.3, 43, -28.3, 58, 2.2], [-41, 30.6, -57, 30.6, 1.8],
   [30.2, 7.4, 30.2, 11, 2.2], [30.2, 14, 30.2, 20, 2.2], [30.2, 32, 30.2, 38.2, 2.2], [20.6, 38.4, 30.2, 38.2, 2.2], [41, 26, 58, 26, 1.8], [30.2, 43, 30.2, 57, 1.6], [30.2, 57, 57, 57, 1.2],
@@ -114,8 +119,8 @@ const WALLS = [[-25.2, 24.7, -25.2, 40, 2.2], [-25.2, 43.5, -25.2, 57.4, 2.2], [
 const SHEDS = [[15.4, 31.2, 7, 5, 2.7, .05], [-21, 47, 6, 9, 2.8, 0], [-17.5, 30.5, 4, 5, 2.5, .1], [-52, 36, 8, 5, 2.7, 0], [47, 44.5, 15, 7.5, 3.4, .05], [36.5, 52, 6, 5, 2.6, -.05], [47, 14, 7, 5, 2.7, 0], [-50, -24, 9, 6, 3, .04], [44, -30.8, 6, 4, 2.6, 0]];
 
 // Rubble mounds: [x, z, rx, rz, h, rot]. Each lies where its wall or slab came down.
-const MOUND = [[-1.2, 41.8, 5, 6, 2.1, .17], [-5, 42.4, 4, 5, 2.4, 0], [1.9, 43.4, 2.4, 3.6, .8, .3], [13.4, 22.6, 5.2, 4.4, 2.3, -.1], [15.4, 27.4, 0, 0, 0, 0], [12, 18.6, 4, 3.4, 1.5, .2],
-  [32.8, -16, 5.4, 4.4, 2.2, -.1], [33.6, -11.6, 4.2, 2.6, .9, -.1], [31, -19.8, 4.5, 3.6, 1.7, 0], [2.6, -18.6, 2.6, 1.6, .7, 0], [-6.6, 11.4, 1.9, 1.3, .5, .2]].filter(m => m[4]);
+const MOUND = [[-1.2, 41.8, 5, 6, 2.1, .17], [-5, 42.4, 4, 5, 2.4, 0], [1.9, 43.4, 2.4, 3.6, .8, .3], [13.4, 22.6, 5.2, 4.4, 2.3, -.1], [12, 18.6, 4, 3.4, 1.5, .2],
+  [32.8, -16, 5.4, 4.4, 2.2, -.1], [33.6, -11.6, 4.2, 2.6, .9, -.1], [31, -19.8, 4.5, 3.6, 1.7, 0], [7.9, -18.5, 3, 1.7, .8, 0], [-6.8, 12.6, 2.3, 1.5, .6, .05], [22.2, 25.3, 2.4, 1.6, .75, -.1], [31.8, 8.6, 2.6, 1.6, .75, -.05]];
 
 // Cover the soldiers will use: kind, x, z, rot (rad), and w/h/d where it applies
 const COVER = [
@@ -174,93 +179,335 @@ const mound = (x, z) => { let h = 0; for (const [mx, mz, rx, rz, mh, r] of MOUND
 const pave = (x, z) => { for (const [h, p] of PAVE) if (inside(p, x, z)) return h; return 0; };
 const ground = (x, z) => pave(x, z) + mound(x, z);
 
-/* ───────── 3. Grey geometry, merged by tone ───────── */
-const scene = new THREE.Scene(), BAG = {};
-// Cutaway: buildings between the camera and the point it looks at dissolve, so close views never hit a wall.
-// The cut is a plane through the target, so what is left reads as a clean section.
+/* ───────── 3. Materials ─────────
+   Every surface is baked once on the GPU into tiling albedo, normal and roughness
+   textures. S is the size of one tile in metres; h is relief in metres. */
+const scene = new THREE.Scene(), BAG = {}, INST = {}, renderer = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: false, powerPreference: 'high-performance' });
+const NOISE = `
+float h1(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.y*37.);}
+vec2 h2(vec2 p){return vec2(h1(p),h1(p+71.7));}
+float vn(vec2 p,float n){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);vec2 a=mod(i,n),b=mod(i+1.,n);return mix(mix(h1(a),h1(vec2(b.x,a.y)),f.x),mix(h1(vec2(a.x,b.y)),h1(b),f.x),f.y);}
+float fb(vec2 u,float n){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*vn(u*n+float(i)*7.,n);n*=2.;a*=.5;}return s;}
+vec3 vor(vec2 u,float n){vec2 p=u*n,i=floor(p),f=p-i;float a=9.,b=9.;vec2 id=vec2(0.);for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(x,y),c=mod(i+g,n),d=g+.15+.7*h2(c)-f;float l=dot(d,d);if(l<a){b=a;a=l;id=c;}else if(l<b)b=l;}return vec3(sqrt(a),sqrt(b)-sqrt(a),h1(id+3.));}
+float rr(vec2 p,vec2 b,float r){vec2 q=abs(p)-b+r;return length(max(q,0.))+min(max(q.x,q.y),0.)-r;}
+float ss(float a,float b,float x){return smoothstep(a,b,x);}
+// courses of blocks: returns distance inside the block edge (m), id, and local coordinates
+vec4 blocks(vec2 u,vec2 n,vec2 s,float gap,float r){float row=floor(u.y*n.y);vec2 p=vec2(u.x*n.x+.5*mod(row,2.),u.y*n.y),c=vec2(mod(floor(p.x),n.x),row),q=(fract(p)-.5)*s/n;return vec4(-rr(q,s/n*.5-gap,r),h1(c+1.3),q);}
+`;
+const TEX = {
+  brick: [2, 1024, `float w=(fb(u,16.)-.5)*.006;vec4 b=blocks(u,vec2(8.,26.),vec2(S),.0055,.006);float e=ss(-.001,.005,b.x+w);float v=b.y;
+    vec3 k=mix(vec3(.30,.125,.08),vec3(.42,.20,.125),v);k=mix(k,vec3(.17,.09,.075),step(.86,v));k=mix(k,vec3(.50,.30,.19),step(v,.1));k*=.72+.5*fb(u,32.);k=mix(vec3(dot(k,vec3(.3,.6,.1))),k,.8)*.82;vec3 m=vec3(.40,.37,.32)*(.65+.6*fb(u,24.));
+    c=mix(m,k,e);h=e*.008+(fb(u,64.)-.5)*.004+(v-.5)*.002*e;r=mix(.97,.8+.12*fb(u,32.),e);`],
+  plaster: [4, 1024, `float f=fb(u,5.),g=fb(u,40.);vec3 q=vor(u+(vec2(fb(u,8.),fb(u+.3,8.))-.5)*.06,7.);float cr=ss(.022,.0,q.y)*ss(.5,.62,fb(u+.17,4.));float off=0.;
+    vec4 b=blocks(u,vec2(16.,52.),vec2(S),.005,.005);vec3 k=vec3(.36,.17,.11)*(.6+.8*b.y)*(.7+.6*g);k=mix(vec3(.36,.33,.28)*(.7+.5*g),k,ss(0.,.004,b.x));
+    c=vec3(.93,.91,.87)*(.66+.42*f)*(.86+.24*g);c=mix(c,vec3(.55,.5,.43),cr*.6);c=mix(c,k,off);h=(g-.5)*.004+(f-.5)*.006-cr*.004-off*(.016-.006*ss(0.,.004,b.x));r=.94-.05*g;`],
+  cobble: [2.4, 1024, `vec2 j=(vec2(fb(u,12.),fb(u+.5,12.))-.5)*.022;vec4 b=blocks(u+j,vec2(16.,20.),vec2(S),.007,.026);float e=ss(-.002,.016,b.x);float v=b.y,g=fb(u,48.);
+    c=mix(vec3(.17,.165,.16),vec3(.30,.285,.26),v);c=mix(c,vec3(.25,.19,.16),step(.84,v));c*=.7+.6*g;c=mix(vec3(.075,.066,.052),c,e);h=.018*sqrt(max(e,0.))*(1.-6.*dot(b.zw,b.zw)*8.)+(v-.5)*.006+(g-.5)*.004;r=mix(.93,.55+.2*g,e);`],
+  flag: [3, 1024, `vec4 b=blocks(u,vec2(4.,5.),vec2(S),.008,.02);float e=ss(-.003,.008,b.x+(fb(u,40.)-.5)*.012),v=b.y,g=fb(u,40.);float cr=ss(.02,0.,vor(u,5.).y)*step(.55,v);
+    c=mix(vec3(.25,.24,.225),vec3(.36,.34,.31),v)*(.68+.6*g);c=mix(vec3(.10,.09,.07),c,e*(1.-.6*cr));h=e*.01+(g-.5)*.005+(v-.5)*.006-cr*.004;r=mix(.95,.68+.2*g,e);`],
+  ashlar: [4, 1024, `vec4 b=blocks(u,vec2(5.,10.),vec2(S),.006,.012);float e=ss(-.003,.008,b.x+(fb(u,48.)-.5)*.01),v=b.y,g=fb(u,48.),f=fb(u,6.);
+    c=mix(vec3(.40,.365,.30),vec3(.56,.52,.44),v)*(.62+.45*f)*(.78+.4*g);c=mix(c,vec3(.2,.19,.17),ss(.56,.75,f)*.55);c=mix(vec3(.24,.22,.19),c,e);h=e*.008+(g-.5)*.008+(v-.5)*.004;r=.86+.1*g;`],
+  tile: [2, 1024, `vec2 n=vec2(9.,8.);vec2 p=u*n,i=mod(floor(p),n),f=fract(p);float v=h1(i+2.);f.y=clamp(f.y+(v-.5)*.06,0.,1.);float g=fb(u,40.),wave=sin(f.x*6.2832);float lip=ss(0.,.07,f.y),side=ss(.0,.05,f.x);
+    c=mix(vec3(.25,.105,.065),vec3(.40,.19,.115),v)*(.6+.6*g);c=mix(c,vec3(.15,.12,.10),step(.9,v)*.8);c=mix(c,vec3(.17,.17,.09),ss(.55,.75,fb(u+.2,7.))*.55);c*=.35+.65*lip*side;c=mix(vec3(dot(c,vec3(.3,.6,.1))),c,.62)*.50;h=wave*.017+(1.-f.y)*.026*lip+(g-.5)*.004;r=.78+.18*g;`],
+  slate: [2, 512, `vec4 b=blocks(u,vec2(8.,10.),vec2(S),.002,.003);float v=b.y,g=fb(u,32.),y=fract(u.y*10.);c=mix(vec3(.13,.145,.165),vec3(.22,.235,.25),v)*(.7+.6*g);c*=.4+.6*ss(0.,.1,y);c=mix(c,vec3(.2,.2,.13),ss(.58,.75,fb(u,6.))*.4);h=(1.-y)*.012+(g-.5)*.003+(v-.5)*.003;h*=ss(-.001,.002,b.x);r=.5+.3*g;`],
+  plank: [2, 1024, `float i=mod(floor(u.x*12.),12.),x=fract(u.x*12.),v=h1(vec2(i,4.)),g=fb(vec2(u.x*6.+v,u.y+v*3.+.02*vn(u*vec2(24.,4.),4.)),16.),k=fb(vec2(u.x,u.y*.125+v),64.);float e=ss(0.,.05,min(x,1.-x));
+    c=mix(vec3(.24,.17,.11),vec3(.37,.28,.19),v)*(.55+.5*g+.35*k);c*=.3+.7*e;h=e*.004+(k-.5)*.004;r=.72+.2*k;`],
+  paint: [1, 512, `float g=fb(vec2(u.x*3.,u.y),24.),f=fb(u,9.);float off=ss(.60,.64,f+.12*(g-.5));c=mix(vec3(.86)*(.75+.35*g),vec3(.34,.27,.2)*(.6+.6*g),off);h=(g-.5)*.001-off*.0012;r=mix(.55,.9,off);`],
+  earth: [4, 1024, `float f=fb(u,6.),g=fb(u,48.);vec3 q=vor(u,46.);float peb=ss(.3,.1,q.x)*step(.8,q.z),gr=ss(.46,.60,fb(u+.3,8.));c=mix(vec3(.115,.085,.058),vec3(.2,.155,.105),f)*(.6+.8*g);float bl=fb(vec2(u.x*2.,u.y),128.);c=mix(c,mix(vec3(.13,.135,.055),vec3(.27,.23,.11),bl)*(.6+.6*g),gr*.85);c=mix(c,vec3(.3,.28,.25),peb*.7*(1.-gr));h=(f-.5)*.05+(g-.5)*.014+peb*.008+gr*bl*.018;r=.9-.2*ss(.5,.3,f);`],
+  rust: [1.4, 512, `float f=fb(u,6.),g=fb(u,40.);float a=ss(.44,.56,f+.35*(g-.5));vec3 ru=mix(vec3(.17,.065,.03),vec3(.40,.17,.07),g);ru=mix(ru,vec3(.09,.05,.035),ss(.6,.8,fb(u+.4,10.)));c=mix(vec3(.72)*(.7+.4*g),ru,a);h=(g-.5)*.003*a+(1.-a)*.0012+(f-.5)*.004;r=mix(.42,.93,a);`],
+  paperA: [1.05, 512, `float x=fract(u.x*7.);float s=ss(.30,.33,x)*ss(.70,.67,x),t=ss(.06,.04,abs(x-.13))+ss(.06,.04,abs(x-.87));float g=fb(u,32.);vec2 q=fract(vec2(u.x*7.,u.y*7.+.5*mod(floor(u.x*7.),2.)))-.5;float fl=ss(.17,.12,length(q)*(1.+.35*sin(atan(q.y,q.x)*5.)));c=mix(vec3(.80,.76,.66),vec3(.52,.45,.36),s*.6);c=mix(c,vec3(.44,.34,.28),t*.5);c=mix(c,vec3(.36,.16,.13),fl*.75);c*=.78+.32*g;h=g*.0006;r=.93;`],
+  paperB: [1.2, 512, `vec2 p=u*6.;p.x+=.5*mod(floor(p.y),2.);vec2 q=fract(p)-.5;float a=atan(q.y,q.x),l=length(q);float d=ss(.03,0.,abs(l-.30-.09*cos(a*4.))-.02)+ss(.1,.06,l*(1.+.5*cos(a*6.)));float g=fb(u,32.);c=mix(vec3(.72,.71,.62),vec3(.32,.37,.33),clamp(d,0.,1.)*.7);c*=.76+.34*g;h=g*.0006;r=.93;`],
+  tilew: [1.2, 512, `vec4 b=blocks(u,vec2(8.,8.),vec2(S),.002,.004);float e=ss(-.001,.002,b.x),g=fb(u,24.);c=mix(vec3(.3,.28,.25),vec3(.80,.79,.74)*(.88+.14*b.y),e)*(.8+.28*g);h=e*.002;r=mix(.9,.28,e);`],
+  debris: [3, 1024, `vec3 a=vor(u,22.),b=vor(u+.37,55.);float g=fb(u,48.),e=ss(0.,.18,a.y);vec3 k=a.z<.45?vec3(.36,.18,.12):a.z<.75?vec3(.50,.47,.41):a.z<.9?vec3(.30,.27,.24):vec3(.22,.15,.1);k=mix(k,b.z<.4?vec3(.38,.2,.14):vec3(.46,.42,.36),step(.42,fb(u+.6,14.)));c=k*(.5+.7*g)*(.45+.55*e);c=mix(c,vec3(.34,.30,.26)*(.7+.5*g),ss(.32,.62,fb(u,7.))*.8);c*=.8;h=(1.-a.x)*.035*e+(1.-b.x)*.012+g*.01;r=.96;`],
+  strata: [5, 1024, `float f=fb(u*vec2(1.,3.),4.),g=fb(u,64.);vec3 q=vor(u*vec2(1.,1.),38.),w=vor(u+.2,14.);float p=ss(.34,.2,q.x)*step(.55,q.z),b=ss(.36,.24,w.x)*step(.8,w.z);c=vec3(.95)*(.62+.4*f)*(.62+.7*g);c=mix(c,vec3(1.1,1.05,.98)*(.6+.5*q.z),p*.55);c=mix(c,vec3(.95,.92,.86)*(.7+.4*g),b*.8);h=(f-.5)*.05+(g-.5)*.02+p*.015+b*.035;r=.95;`],
+  bark: [1, 512, `float g=fb(vec2(u.x*4.,u.y),16.),k=fb(u,32.);c=mix(vec3(.12,.10,.08),vec3(.30,.27,.22),g)*(.7+.5*k);h=(g-.5)*.03;r=.95;`],
+  cloth: [.5, 512, `vec2 q=sin(u*6.2832*40.);float g=fb(u,12.),k=q.x*q.y;c=vec3(.42,.36,.26)*(.6+.55*g)*(.85+.15*k);h=k*.0014+(g-.5)*.01;r=.97;`],
+};
+const LIB = {};
+function bake() {
+  const quad = new FullScreenQuad(), old = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping;
+  for (const [k, [S, n, body]] of Object.entries(TEX)) {
+    const mat = new THREE.RawShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, uniforms: { mode: { value: 0 } }, vertexShader: 'in vec3 position;in vec2 uv;out vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: `precision highp float;in vec2 v;out vec4 o;uniform int mode;const float S=${S.toFixed(3)};${NOISE}
+      void M(vec2 u,out vec3 c,out float h,out float r){${body}}
+      void main(){vec3 c,d;float h,r,a,b,t;M(v,c,h,r);if(mode==0){o=vec4(c,1.);return;}if(mode==2){o=vec4(1.,r,0.,1.);return;}float e=1./${n}.;M(v+vec2(e,0.),d,a,t);M(v+vec2(0.,e),d,b,t);o=vec4(normalize(vec3((h-a)/(e*S),(h-b)/(e*S),1.))*.5+.5,1.);}` });
+    quad.material = mat; const out = [0, 1, 2].map(m => { const N = m === 2 ? n / 2 : n, t = new THREE.WebGLRenderTarget(N, N, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: 8, colorSpace: m ? THREE.NoColorSpace : THREE.SRGBColorSpace }); t.texture.repeat.set(1 / S, 1 / S); mat.uniforms.mode.value = m; renderer.setRenderTarget(t); quad.render(renderer); return t.texture; });
+    LIB[k] = { map: out[0], normalMap: out[1], roughnessMap: out[2] }; mat.dispose();
+  }
+  renderer.setRenderTarget(null); renderer.toneMapping = old; quad.dispose();
+}
+// World-space weathering, wet ground and the close-range section cut, added to standard materials.
 const CUT = { uD: { value: 1e3 }, uCut: { value: 0 } };
-const cutaway = m => { m.onBeforeCompile = s => { Object.assign(s.uniforms, CUT); s.fragmentShader = 'uniform float uD,uCut;\n' + s.fragmentShader.replace('#include <clipping_planes_fragment>', `
-  if(uCut>0.&&vViewPosition.z<uD-1.2){float n=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));if(n<uCut)discard;}
-  #include <clipping_planes_fragment>`); }; return m; };
-const grey = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: .92, ...o });
-const TONE = { road: grey('#8b8b89'), pave: grey('#9b9b98'), wall: cutaway(grey('#b9b8b4')), wall2: cutaway(grey('#a9a9a7')), line: cutaway(grey('#8f8f8c')), roof: cutaway(grey('#83858a', { side: 2 })), ruin: cutaway(grey('#c6c2ba')), slab: cutaway(grey('#918d86')), hole: cutaway(grey('#3c3d3f')), rubble: grey('#a29d94', { flatShading: true }), prop: grey('#77787a'), wood: grey('#8a857c'), church: cutaway(grey('#c9c8c4')), tree: grey('#87887f'), us: grey('#7f8678'), usGear: grey('#4e5348'), de: grey('#5d6266'), deGear: grey('#2f3235'), base: grey('#3a3835', { roughness: .6 }) };
-const put = (tone, g) => { g = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k); if (!g.attributes.normal) g.computeVertexNormals(); (BAG[tone] ??= []).push(g); return g; };
-const flush = () => { for (const [k, l] of Object.entries(BAG)) { const m = new THREE.Mesh(mergeGeometries(l), TONE[k]); m.castShadow = m.receiveShadow = true; m.name = k; scene.add(m); delete BAG[k]; } };
-const prism = (p, y0, y1) => { const g = new THREE.ExtrudeGeometry(new THREE.Shape(p.map(q => new THREE.Vector2(q[0], -q[1]))), { depth: y1 - y0, bevelEnabled: false }); return g.rotateX(-PI / 2).translate(0, y0, 0); };
+function dress(m, { cut = 0, grime = 0, wet = 0 } = {}) {
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, CUT);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <project_vertex>', '#include <project_vertex>\nvec4 wq=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nwq=instanceMatrix*wq;\n#endif\nvW=(modelMatrix*wq).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+      uniform float uD,uCut;varying vec3 vW;float wetK,pudK;
+      float wh(vec2 p){p=fract(p*vec2(.1031,.1030));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.y*37.);}
+      float wn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(wh(i),wh(i+vec2(1,0)),f.x),mix(wh(i+vec2(0,1)),wh(i+1.),f.x),f.y);}
+      float wf(vec2 p){return wn(p)*.55+wn(p*2.3+5.)*.3+wn(p*5.1)*.15;}`)
+      .replace('#include <clipping_planes_fragment>', cut ? 'if(uCut>0.&&vViewPosition.z<uD-1.2){float n=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));if(n<uCut)discard;}\n#include <clipping_planes_fragment>' : '#include <clipping_planes_fragment>')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      wetK=0.;pudK=0.;` + (grime ? `{float a=vW.x+vW.z*.93,big=wf(vec2(a,vW.y)*.32),st=wf(vec2(a*2.6,vW.y*.22));
+        float damp=smoothstep(1.5,.0,vW.y+big*1.6-.6);diffuseColor.rgb*=mix(1.,.55,damp*${grime.toFixed(2)});diffuseColor.rgb*=1.-${grime.toFixed(2)}*.42*smoothstep(.42,.75,st);diffuseColor.rgb*=.86+.28*big;wetK=damp*.5;}` : '') + (wet ? `{float a=wf(vW.xz*.16),b=wf(vW.xz*.55+3.);pudK=smoothstep(.565,.60,a*.6+b*.4)*${wet.toFixed(2)};wetK=(.55+.45*smoothstep(.36,.55,a))*min(1.,${wet.toFixed(2)}*1.4);diffuseColor.rgb*=mix(1.,.62,wetK)*mix(1.,.5,pudK)*(.85+.3*b);}` : ''))
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor*mix(1.,.62,wetK),.045,pudK);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize(mix(normal,nonPerturbedNormal,pudK*.97));');
+  if (wet) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '\n#ifdef USE_ENVMAP\noutgoingLight+=getIBLRadiance(geometryViewDir,normal,roughnessFactor)*(pudK*.15+wetK*.05);\n#endif\n#include <opaque_fragment>');
+  }; m.customProgramCacheKey = () => [cut, grime, wet].join(); return m;
+}
+const TONE = {}, grey = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: .92, ...o });
+function materials() {
+  bake(); const M = (k, tex, o = {}, d) => { const { n = 1, ...p } = o; TONE[k] = dress(new THREE.MeshStandardMaterial({ ...LIB[tex], roughness: 1, vertexColors: true, normalScale: new THREE.Vector2(n, n), ...p }), d); };
+  const B = { cut: 1, grime: 1 }, I = { cut: 1 };
+  M('brick', 'brick', { n: 1.1 }, B); M('plaster', 'plaster', {}, B); M('ashlar', 'ashlar', {}, B); M('trim', 'ashlar', { n: .4 }, { cut: 1, grime: .6 }); M('tile', 'tile', { side: 2 }, { cut: 1, grime: .35 }); M('slate', 'slate', { side: 2 }, { cut: 1, grime: .35 });
+  M('brickR', 'brick'); M('plasterR', 'plaster'); M('stoneR', 'ashlar'); M('tileR', 'tile'); M('floor', 'plank', {}, I); M('beam', 'plank', {}, I); M('paint', 'paint', {}, I); M('paperA', 'paperA', {}, I); M('paperB', 'paperB', {}, I); M('tilew', 'tilew', {}, I); M('inner', 'plaster', { n: .5 }, I); M('fabric', 'cloth', { n: .6 }, I); M('zinc', 'paint', { color: '#747a7e', n: .5, metalness: .45 }, I); TONE.zinc.map = null; TONE.zinc.roughness = .75;
+  M('road', 'cobble', { n: 1.25 }, { wet: 1 }); M('pave', 'flag', {}, { wet: .55 }); M('kerb', 'ashlar', { color: '#a5a39c' }, { wet: .5 }); M('earth', 'earth', { n: 1.2 }, { wet: .4 }); M('debris', 'debris', { n: 1.2 }); M('wood', 'plank'); M('rust', 'rust', { metalness: .25 }); M('stone', 'ashlar', {}, { grime: .5 }); M('bark', 'bark'); M('bags', 'cloth'); M('strata', 'strata', { n: 1.3 }); M('base', 'plank', { color: '#4d4038', n: .25, roughness: .5 });
+  TONE.iron = grey('#23262a', { roughness: .5, metalness: .6 }); TONE.glass = dress(grey('#11161a', { roughness: .07, metalness: 0, envMapIntensity: 1.6, side: 2 }), I); TONE.dark = dress(grey('#0b0a09', { roughness: 1 }), I);
+  Object.assign(TONE, { us: grey('#5b5c49'), usGear: grey('#424233'), de: grey('#596058'), deGear: grey('#2f3431') }); // mannequins until stage 3
+}
+
+/* ───────── 4. Geometry helpers ───────── */
+const _n = new THREE.Vector3(), _t = new THREE.Vector3(), _b = new THREE.Vector3(), _a = new THREE.Vector3(), _c = new THREE.Color();
+// UVs in metres from each triangle's own plane, so any flat face gets true-scale texture.
+function metres(g, flat) {
+  g = g.index ? g.toNonIndexed() : g; const p = g.attributes.position, uv = new Float32Array(p.count * 2), A = V(), B = V(), C = V();
+  for (let i = 0; i < p.count; i += 3) { A.fromBufferAttribute(p, i); B.fromBufferAttribute(p, i + 1); C.fromBufferAttribute(p, i + 2); _n.copy(B).sub(A).cross(_a.copy(C).sub(A)).normalize(); if (flat || abs(_n.y) > .97) { _t.set(1, 0, 0); _b.set(0, 0, -1); } else { _t.set(_n.z, 0, -_n.x).normalize(); _b.crossVectors(_n, _t); } [A, B, C].forEach((v, j) => { uv[(i + j) * 2] = v.dot(_t); uv[(i + j) * 2 + 1] = v.dot(_b); }); }
+  for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k); if (!g.attributes.normal) g.computeVertexNormals(); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g;
+}
+const tint = (g, c) => { _c.set(c); const n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) _c.toArray(a, i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
+const put = (tone, g, c = '#fff', flat) => { g = tint(metres(g, flat), c); g.groups = []; (BAG[tone] ??= []).push(g); return g; };
+const flush = () => { for (const [k, l] of Object.entries(BAG)) { const m = new THREE.Mesh(mergeGeometries(l), TONE[k]); m.castShadow = k !== 'road'; m.receiveShadow = true; m.name = k; scene.add(m); delete BAG[k]; }
+  for (const [k, l] of Object.entries(INST)) for (const [tone, g, shadow = true] of PART[k]) { const im = new THREE.InstancedMesh(g, TONE[tone], l.length); l.forEach(([m, c], i) => { im.setMatrixAt(i, m); im.setColorAt(i, _c.set(c)); }); im.castShadow = shadow; im.receiveShadow = true; im.name = k; im.frustumCulled = false; scene.add(im); } };
+const inst = (k, m, c = '#fff') => (INST[k] ??= []).push([m, c]);
+const at = (x, y, z, ry = 0, s = [1, 1, 1], rx = 0, rz = 0) => new THREE.Matrix4().compose(V(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), V(...s));
+const prism = (p, y0, y1) => new THREE.ExtrudeGeometry(new THREE.Shape(p.map(q => new THREE.Vector2(q[0], -q[1]))), { depth: y1 - y0, bevelEnabled: false }).rotateX(-PI / 2).translate(0, y0, 0);
 const box = (w, h, d, x = 0, y = 0, z = 0, r = 0) => new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0).rotateY(r).translate(x, y, z);
 const cyl = (a, b, h, n = 14) => new THREE.CylinderGeometry(a, b, h, n).translate(0, h / 2, 0);
 const tris = (list, ref) => { const P = [], a = V(), b = V(), c = V(), n = V(); for (const t of list) { a.set(...t[0]); b.set(...t[1]); c.set(...t[2]); n.copy(b).sub(a).cross(c.clone().sub(a)); const m = a.clone().add(b).add(c).divideScalar(3).sub(ref); P.push(...a.toArray(), ...(n.dot(m) < 0 ? [...c.toArray(), ...b.toArray()] : [...b.toArray(), ...c.toArray()])); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); return g; };
 const fan = p => p.slice(2).map((q, i) => [p[0], p[i + 1], q]);
-
-function roofFaces(p, y, g, over = .35) {
-  let [a, b, c, d] = grow(p, over); if (g) [a, b, c, d] = [b, c, d, a];
-  const e = mid(d, a), f = mid(b, c), h = hypot(a[0] - d[0], a[1] - d[1]) * .43, P = (q, h) => [q[0], h, q[1]];
-  return { h, e, f, faces: [[P(a, y), P(b, y), P(f, y + h), P(e, y + h)], [P(c, y), P(d, y), P(e, y + h), P(f, y + h)]], ends: [[P(a, y), P(d, y), P(e, y + h)], [P(b, y), P(c, y), P(f, y + h)]] };
-}
-function house(b, i) {
-  const H = b.f * FLOOR + .15, tone = i % 3 ? 'wall' : 'wall2', c = mean(b.p); put(tone, prism(b.p, 0, H));
-  for (let k = 1; k <= b.f; k++) put('line', prism(grow(b.p, .1), k * FLOOR - .03, k * FLOOR + .13)); // floor lines every 3 m
-  const r = roofFaces(b.p, H, b.g), ref = V(c[0], H, c[1]); put('roof', tris(r.faces.flatMap(fan), ref)); put(tone, tris(r.ends.flatMap(fan), ref));
-  for (const [q, t] of [[r.e, .12], [r.f, .12]]) { const o = q === r.e ? r.f : r.e; if (hash(i, q[0]) > .3) put(tone, box(1.1, 2.3, .7, lerp(q[0], o[0], t), H + r.h - 1.1, lerp(q[1], o[1], t), Math.atan2(r.f[0] - r.e[0], r.f[1] - r.e[1]) + PI / 2)); }
-}
-// A ruin is a building cut by a sloping blast plane: s > 0 is the side still standing.
-function ruin(b) {
-  const { q, n, k } = b.ruin, H = b.f * FLOOR + .15, S = p => (p[0] - q[0]) * n[0] + (p[1] - q[1]) * n[1];
-  const top = p => { const s = S(p); return clamp(1 + (s + 3) * FLOOR / k * .8 + (fbm(p[0] * 1.1, p[1] * 1.1) - .5) * 4.5 * (s > k * b.f ? 0 : 1), .5 + hash(floor(p[0] * 2), floor(p[1] * 2)) * .8, H); };
-  const wall = (a, c, t = .45, cap = 99) => { const L = hypot(c[0] - a[0], c[1] - a[1]), N = Math.ceil(L / .45), sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(L, 0); for (let i = N; i >= 0; i--) { const u = i / N; sh.lineTo(u * L, min(cap, top([lerp(a[0], c[0], u), lerp(a[1], c[1], u)]))); } const g = new THREE.ExtrudeGeometry(sh, { depth: t, bevelEnabled: false }).translate(0, 0, -t / 2), d = [(c[0] - a[0]) / L, (c[1] - a[1]) / L]; return put('ruin', g.applyMatrix4(new THREE.Matrix4().makeBasis(V(d[0], 0, d[1]), V(0, 1, 0), V(-d[1], 0, d[0])).setPosition(a[0], 0, a[1]))); };
-  const p = grow(b.p, -.25); p.forEach((a, i) => wall(a, p[(i + 1) % 4]));
-  wall(mid(p[0], p[1]), mid(p[2], p[3]), .25, H - .2); wall(mid(p[1], p[2]), mid(p[3], p[0]), .2, H - .2); // partition walls
-  for (let f = 1; f < b.f; f++) { // floors: each one breaks off further back than the one below
-    const at = -3 + f * k, c = clip(p, v => S(v) - at), o = []; c.forEach((a, i) => { o.push(a); const e = c[(i + 1) % c.length]; if (a.cut && e.cut) { const L = hypot(e[0] - a[0], e[1] - a[1]), N = Math.ceil(L / .7); for (let j = 1; j < N; j++) { const w = (hash(j, f * 7 + a[0]) - .35) * 1.3; o.push([lerp(a[0], e[0], j / N) - n[0] * w, lerp(a[1], e[1], j / N) - n[1] * w]); } } });
-    if (o.length > 2) put('slab', prism(o, f * FLOOR - .15, f * FLOOR + .15));
+const pick = (l, k) => l[floor(hash(k * 3.7, k * 1.3 + 2) * l.length) % l.length];
+// Move every edge of a footprint outwards by its own distance
+const offset = (p, d) => { const c = mean(p), n = p.length, E = p.map((a, i) => { const b = p[(i + 1) % n], L = hypot(b[0] - a[0], b[1] - a[1]); let o = [(b[1] - a[1]) / L, -(b[0] - a[0]) / L]; if ((a[0] - c[0]) * o[0] + (a[1] - c[1]) * o[1] < 0) o = [-o[0], -o[1]]; const k = Array.isArray(d) ? d[i] : d; return [o[0], o[1], a[0] * o[0] + a[1] * o[1] + k]; }); return p.map((_, i) => { const A = E[(i + n - 1) % n], B = E[i], D = A[0] * B[1] - A[1] * B[0]; return [(A[2] * B[1] - A[1] * B[2]) / D, (A[0] * B[2] - A[2] * B[0]) / D]; }); };
+const edge = (p, i) => { const a = p[i], b = p[(i + 1) % p.length], c = mean(p), L = hypot(b[0] - a[0], b[1] - a[1]), d = [(b[0] - a[0]) / L, (b[1] - a[1]) / L]; let o = [d[1], -d[0]]; if ((a[0] - c[0]) * o[0] + (a[1] - c[1]) * o[1] < 0) o = [-o[0], -o[1]]; return { a, b, d, o, L, i }; };
+const blob = (u, y, r, k = 0, n = 15) => Array.from({ length: n }, (_, i) => { const t = i / n * 2 * PI, q = r * (.78 + .42 * hash(i + k, k * 1.7)); return [u + cos(t) * q, y + sin(t) * q]; });
+/* A wall panel on edge e. top: height profile over u; open: holes as {u0,u1,y0,y1,arch} or {pts}.
+   Reveals of the holes are part of the panel, so walls have real thickness. */
+function panel(e, { t = .36, inset = 0, end = .02, y0 = 0, top, N = 1, open = [], face, side, color, sideColor }) {
+  const U = i => lerp(end, e.L - end, i / N), runs = [[]]; for (let i = 0; i <= N; i++) { const h = top(U(i)); if (N > 3 && h < y0 + .12) { if (runs.at(-1).length) runs.push([]); } else runs.at(-1).push([U(i), max(h, y0 + .05)]); }
+  for (const r of runs) {
+    if (r.length < 2) continue; const sh = new THREE.Shape(); sh.moveTo(r[0][0], y0); sh.lineTo(r.at(-1)[0], y0); for (let i = r.length - 1; i >= 0; i--) sh.lineTo(...r[i]);
+    const low = (a, b) => { let m = 99; for (let i = 0; i < r.length - 1; i++) if (r[i + 1][0] > a && r[i][0] < b) for (const q of [a, b, r[i][0], r[i + 1][0]]) if (q >= a && q <= b && q >= r[i][0] && q <= r[i + 1][0]) m = min(m, lerp(r[i][1], r[i + 1][1], (q - r[i][0]) / (r[i + 1][0] - r[i][0]))); return m; };
+    for (const o of open) { let pts = o.pts ?? outline(o); const us = pts.map(q => q[0]), a = min(...us), b = max(...us), lo = min(...pts.map(q => q[1])), hi = max(...pts.map(q => q[1])); if (a < r[0][0] + .06 || b > r.at(-1)[0] - .06 || lo <= y0 + .01 || hi > low(a, b) - .06) continue; sh.holes.push(new THREE.Path(pts.map(q => new THREE.Vector2(...q)))); }
+    const z = e.o[0] * -e.d[1] + e.o[1] * e.d[0] > 0, g = new THREE.ExtrudeGeometry(sh, { depth: t, bevelEnabled: false }).translate(0, 0, z ? -t - inset : inset).applyMatrix4(new THREE.Matrix4().makeBasis(V(e.d[0], 0, e.d[1]), V(0, 1, 0), V(-e.d[1], 0, e.d[0])).setPosition(e.a[0], 0, e.a[1]));
+    for (const { start, count, materialIndex: m } of g.groups) { const s = new THREE.BufferGeometry(); for (const k of ['position', 'normal']) s.setAttribute(k, new THREE.BufferAttribute(g.attributes[k].array.slice(start * 3, (start + count) * 3), 3)); put(m ? side ?? face : face, s, m ? sideColor ?? color : color); }
   }
-  const c = mean(b.p), r = roofFaces(b.p, H, b.g, .2), at = -3 + (b.f + .7) * k, cut = f => clip(f, v => S([v[0], v[2]]) - at - (noise(v[1] * 2, v[0]) - .5) * 1.5), list = r.faces.map(cut).filter(f => f.length > 2); if (list.length) put('roof', tris(list.flatMap(fan), V(c[0], H, c[1])));
 }
-function mounds() {
-  const N = 40, R = 14, chunk = [];
-  for (const [x, z, rx, rz, h, r] of MOUND) {
-    const P = [], I = [], c = cos(r), s = sin(r);
-    for (let j = 0; j <= R; j++) for (let i = 0; i < N; i++) { const a = i / N * 2 * PI, d = j / R * 1.02, u = cos(a) * d * rx, w = sin(a) * d * rz, X = x + u * c + w * s, Z = z - u * s + w * c; P.push(X, j === R ? -.05 : ground(X, Z) - (j > R - 2 ? .04 : 0), Z); if (j < R) { const k = j * N + i, n = j * N + (i + 1) % N; I.push(k, n, k + N, n, n + N, k + N); } }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); const m = g.toNonIndexed(); m.computeVertexNormals(); put('rubble', m);
-    for (let k = 0, n = floor(rx * rz * 7); k < n; k++) { const a = rnd() * 2 * PI, d = Math.sqrt(rnd()) * 1.16, u = cos(a) * d * rx, w = sin(a) * d * rz, X = x + u * c + w * s, Z = z - u * s + w * c; chunk.push([X, ground(X, Z), Z, d]); }
-  }
-  const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), TONE.rubble, chunk.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
-  chunk.forEach(([x, y, z, d], i) => { const big = rnd() < .12 && d < .9, s = big ? .5 + rnd() * .7 : .1 + rnd() * rnd() * .5; e.set(rnd() * 3, rnd() * 3, rnd() * 3); im.setMatrixAt(i, m.compose(V(x, y + s * .05, z), q.setFromEuler(e), V(s * (big ? 1.7 : 1.2), s * (big ? .22 : .6), s))); }); im.castShadow = im.receiveShadow = true; scene.add(im);
-}
-function church() {
-  const { y, tower, nave, choir } = CHURCH, C = p => V(...[mean(p)[0], 0, mean(p)[1]]);
-  put('church', prism(grow(nave, .5), 0, y)); put('church', prism(nave, 0, 9.5 + y)); let r = roofFaces(nave, 9.5 + y, 0), ref = C(nave).setY(10); put('roof', tris(r.faces.flatMap(fan), ref)); put('church', tris(r.ends.flatMap(fan), ref));
-  put('church', prism(choir, 0, 8 + y)); const cc = [16.2, 13.6 + y, -27], o = grow(choir, .3); put('roof', tris(o.map((a, i) => { const b = o[(i + 1) % o.length]; return [[a[0], 8 + y, a[1]], [b[0], 8 + y, b[1]], cc]; }), V(18, 8, -27)));
-  put('church', prism(grow(tower, .35), 0, 2)); put('church', prism(tower, 0, 22 + y)); for (const h of [8, 14.7, 21.6]) put('line', prism(grow(tower, .22), h + y, h + y + .35));
-  const t = grow(tower, .3), a = mean(tower); put('roof', tris(t.map((p, i) => { const b = t[(i + 1) % 4]; return [[p[0], 22 + y, p[1]], [b[0], 22 + y, b[1]], [a[0], 36, a[1]]]; }), V(a[0], 24, a[1])));
-  for (let i = 0; i < 6; i++) for (const s of [-1, 1]) put('church', box(.8, 7.4, 1.1, -8.6 + i * 4.7, 0, -27 + s * 7.5)); // buttresses, between the windows
-}
-const PROP = {
-  cart: () => [['wood', box(1.5, .12, 2.8, 0, .8)], ['wood', box(1.5, .5, .06, 0, .9, 1.4)], ['wood', box(.06, .5, 2.8, .75, .9)], ['wood', box(.06, .5, 2.8, -.75, .9)], ...[-1, 1].map(s => ['wood', new THREE.CylinderGeometry(.62, .62, .1, 16).rotateZ(PI / 2).translate(s * .9, .62, .1)]), ['wood', box(.09, .09, 1.9, .4, .75, 2.3)], ['wood', box(.09, .09, 1.9, -.4, .75, 2.3)]],
-  crates: () => [['wood', box(1.1, .65, .7)], ['wood', box(.8, .55, .6, .95, 0, .1, .3)], ['wood', box(.9, .5, .6, .1, .65, 0, .2)]],
-  barrels: () => [[0, 0], [.72, .1], [.3, .62]].map(([x, z]) => ['wood', cyl(.3, .3, .9).translate(x, 0, z)]),
-  steps: () => [['pave', box(1.8, .5, .9)], ['pave', box(1.8, .25, 1.4)]],
-  bags: () => [0, 1, 2, 3].flatMap(k => Array.from({ length: 7 - (k & 1) }, (_, i) => ['prop', new THREE.CapsuleGeometry(.14, .38, 2, 6).rotateZ(PI / 2).translate((i - 3 + (k & 1) * .5) * .56, .13 + k * .22, -((i - 3 + (k & 1) * .5) ** 2) * .06 + .2)])),
-  barricade: () => [['wood', box(2, .8, .7, -2.6, 0, .1, .15)], ['wood', box(1.2, 1.5, .6, -1.1, 0, 0, -.1)], ['wood', box(1.5, .7, 1, -3.9, 0, -.2, .4)], ['wood', box(3, .12, .3, -2.2, 1, 0, .1)], ['wood', box(.9, .6, .9, -.2, 0, .3, .6)]],
-  fountain: () => [['prop', cyl(3, 3.1, .7, 8)], ['prop', cyl(3.5, 3.6, .2, 8)], ['prop', cyl(.45, .6, 2.2, 8)], ['prop', cyl(1, .4, .35, 12).translate(0, 2.2, 0)], ['prop', cyl(.18, .3, 1.7, 8).translate(0, 2.5, 0)]],
-  column: () => [['prop', cyl(.65, .7, 3, 18)], ['prop', cyl(.1, .85, .6, 18).translate(0, 3, 0)]],
-  kiosk: () => [['wood', box(2.2, 2.5, 1.8)], ['roof', box(2.8, .15, 2.4, 0, 2.5)]],
-  truck: () => [['prop', box(2, .18, 5.6, 0, .62)], ['prop', box(1.9, 1.25, 1.5, 0, .8, -1.5)], ['prop', box(1.1, .8, 1.25, 0, .7, -2.75)], ['prop', box(2.2, .7, 3.1, 0, .85, 1.1)], ...[[-1, -2.2], [1, -2.2], [-1, 1.7], [1, 1.7]].map(([x, z]) => ['deGear', new THREE.CylinderGeometry(.45, .45, .28, 14).rotateZ(PI / 2).translate(x * .92, .45, z)])],
-};
-function props() {
-  for (const [k, x, z, r] of COVER) { const y = pave(x, z); for (const [t, g] of PROP[k]()) put(t, g.rotateY(r).translate(x, y, z)); }
-  for (const [x1, z1, x2, z2, h] of WALLS) { const L = hypot(x2 - x1, z2 - z1), r = -Math.atan2(z2 - z1, x2 - x1); put('wall2', box(L, h, .3, (x1 + x2) / 2, 0, (z1 + z2) / 2, r)); put('line', box(L, .12, .42, (x1 + x2) / 2, h, (z1 + z2) / 2, r)); }
-  for (const [x, z, w, d, h, r] of SHEDS) { put('wall2', box(w, h, d, x, 0, z, r)); const c = cos(r), s = sin(r), p = [[-w / 2, d / 2], [w / 2, d / 2], [w / 2, -d / 2], [-w / 2, -d / 2]].map(([u, v]) => [x + u * c + v * s, z - u * s + v * c]), f = roofFaces(p, h, w < d ? 1 : 0, .25); put('roof', tris(f.faces.flatMap(fan), V(x, h, z))); put('wall2', tris(f.ends.flatMap(fan), V(x, h, z))); }
-  for (const [x, z] of TREES) { const y = pave(x, z), h = 2.6 + hash(x, z) * .6; put('tree', cyl(.16, .24, h, 8).translate(x, y, z)); for (let i = 0; i < 6; i++) { const a = i * 1.05 + hash(x, i) * .8, l = 1.6 + hash(z, i) * 1.4; put('tree', limb([x, y + h - .1, z], [x + cos(a) * l * .55, y + h + l * .85, z + sin(a) * l * .55], .1, .03)); } }
-  for (const [x, z] of LAMPS) { const y = pave(x, z); put('prop', cyl(.05, .09, 4, 8).translate(x, y, z)); put('prop', cyl(.2, .12, .45, 6).translate(x, y + 4, z)); }
-  // Openings the defenders fire from
-  for (const [x, z, dx, dz, , y] of DE) if (y === 3) { const s = z < -19.9 && z > -20; put('hole', box(s ? 1.4 : 1.1, s ? 3 : 1.6, .12, x, y + .85, z, s ? 0 : PI / 2)); put('line', box(s ? 1.7 : 1.35, .12, .3, x, y + .73, z, s ? 0 : PI / 2)); if (s) put('hole', new THREE.CylinderGeometry(.7, .7, .12, 20, 1, false, -PI / 2, PI).rotateX(-PI / 2).translate(x, y + 3.85, z)); }
-  put('hole', box(1.6, 2.8, .12, -13.5, 16.3, -23.5));
-}
-
-/* ───────── 4. Soldiers and tank ───────── */
+const outline = ({ u0, u1, y0, y1, arch }) => { if (!arch) return [[u0, y0], [u1, y0], [u1, y1], [u0, y1]]; const w = u1 - u0, s = y1 - w * .86, p = [[u0, y0], [u1, y0]]; for (let i = 0; i <= 5; i++) { const a = i / 5 * PI / 3; p.push([u0 + w * cos(a), s + w * sin(a)]); } for (let i = 4; i >= 0; i--) { const a = i / 5 * PI / 3; p.push([u1 - w * cos(a), s + w * sin(a)]); } return p; };
+// Frame on a wall: x to the right seen from outside, y up, z outwards
+const onWall = (e, u, y, z = 0, s = [1, 1, 1]) => { const o = e.o, r = V(o[1], 0, -o[0]); return new THREE.Matrix4().makeBasis(r, V(0, 1, 0), V(o[0], 0, o[1])).setPosition(e.a[0] + e.d[0] * u + o[0] * z, y, e.a[1] + e.d[1] * u + o[1] * z).multiply(new THREE.Matrix4().makeScale(...s)); };
+// Pictures: signs, posters, soot and scars, drawn once on a canvas atlas and placed as quads
+const ATLAS = {}, PIC = { sign: [], decal: [] };
+function pic(kind, name, m, w, h) { const [x, y, a, b] = ATLAS[name], g = new THREE.PlaneGeometry(w, h).toNonIndexed(), u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, x + u.getX(i) * a, 1 - y - b + u.getY(i) * b); PIC[kind].push(g.applyMatrix4(m)); }
+function scar(e, h, z = .014, cell = 'blast') { const [x, y, a, b] = ATLAS[cell], s = h.r * 2.3, sh = new THREE.Shape([[-s, -s], [s, -s], [s, s], [-s, s]].map(q => new THREE.Vector2(...q))), flip = e.o[1] * e.d[0] - e.o[0] * e.d[1] > 0 ? 1 : -1; sh.holes.push(new THREE.Path(h.pts.map(q => new THREE.Vector2((q[0] - h.u) * flip, q[1] - h.y)))); const g = new THREE.ShapeGeometry(sh).toNonIndexed(), p = g.attributes.position, u = g.attributes.uv; for (let i = 0; i < p.count; i++) u.setXY(i, x + (p.getX(i) / s * .5 + .5) * a, 1 - y - b + (p.getY(i) / s * .5 + .5) * b); PIC.decal.push(g.applyMatrix4(onWall(e, h.u, h.y, z))); }
 function limb(a, b, r1, r2 = r1, n = 8) { const A = V(...a), B = V(...b), L = A.distanceTo(B), g = new THREE.CylinderGeometry(r2, r1, L, n).translate(0, L / 2, 0); return g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), B.sub(A).normalize())).translate(...a); }
 const ball = (p, r, sy = 1) => new THREE.SphereGeometry(r, 12, 9).scale(1, sy, 1).translate(...p);
+
+/* ───────── 5. Buildings ─────────
+   Each house is hollow: outer panels, papered inner panels, floors and a roof. That is why shell
+   holes, ruins and the close-range section cut all show rooms instead of solid blocks. */
+const WOODS = ['#5d6b5a', '#6d7274', '#7b6a55', '#59646e', '#8a8779'], PAPERS = [['paperA', '#d9c9a4'], ['paperB', '#b9c2ae'], ['paperA', '#c2a79a'], ['paperB', '#c9b58c'], ['inner', '#b9b7a6'], ['paperA', '#a9b3b4']];
+const LOOK = {
+  hotel: { c: '#cdbf9f', shop: 'HOTEL DU LION', sub: 'CAFE - RESTAURANT', holes: [{ e: 0, u: 8.7, y: 5, r: 1.15 }], soot: .25 }, sw2: { b: '#fff', shop: 'BOULANGERIE', roof: [1, .55, .5, 1.5] }, sw3: { b: '#e8d6c8', roof: [1, .35, .45, 1.7] }, ruinW: { c: '#c3b69c' }, sw5: { c: '#b7ad99', soot: .12 },
+  w1: { b: '#f2e0d2', shop: 'TABAC' }, w2: { c: '#c9c0ac' }, w3: { b: '#dccabd' }, w4: { b: '#f4e2d6', soot: .15 }, w5: { c: '#c4b79c' }, ruinS: { b: '#f3dfd0' }, se2: { c: '#c8b48f', shop: 'PHARMACIE', holes: [{ e: 2, u: 4.4, y: 4.7, r: 1.2 }], soot: .3 }, se4: { b: '#e6d2c4', shop: 'GARAGE MOREAU' }, se5: { c: '#bfb6a4', roof: [1, .5, .5, 1.3] },
+  e1: { b: '#efd9ca', shop: 'BANQUE DE VALBRUME', holes: [{ e: 3, u: 6.4, y: 7.7, r: 1.25 }], soot: .3 }, e2: { c: '#cabd9f' }, e3: { b: '#e2cfc2' }, e4: { c: '#bdb39d', soot: .1 }, nw1: { c: '#d0c5ab', shop: 'EPICERIE GENERALE', soot: .3 }, nw2: { b: '#f0dccd', shop: 'LIBRAIRIE' }, nw3: { c: '#bcb3a2' }, nw4: { b: '#e9d5c7' }, nw5: { c: '#c5b793' }, nw6: { b: '#dcc8ba' }, nw7: { c: '#c2b8a4' },
+  n1: { c: '#c7bba0', soot: .15 }, n2: { b: '#ecd8c9', roof: [0, .5, .5, 1.4] }, n3: { c: '#b8b2a4' }, n4: { b: '#efdccf' }, n5: { c: '#c6b795' }, ruinE: { c: '#bfa98a' }, ne2: { b: '#e4d0c2', soot: .3 }, ne3: { c: '#c9bea6' },
+};
+const other = (b, x, z) => BLD.some(o => o !== b && inside(o.p, x, z)) || inside(CHURCH.nave, x, z);
+const pt = (e, u, out = 0) => [e.a[0] + e.d[0] * u + e.o[0] * out, e.a[1] + e.d[1] * u + e.o[1] * out];
+// Decide walls, windows and doors for every building before any geometry exists
+function survey() {
+  for (const [n, b] of BLD.entries()) {
+    Object.assign(b, { n }, LOOK[b.id]); b.H = b.f * FLOOR + .15; b.E = b.p.map((_, i) => edge(b.p, i)); const r = b.g ? 1 : 0; b.rise = (b.E[1 - r].L + b.E[3 - r].L) / 2 * .43;
+    for (const e of b.E) {
+      e.party = [.1, .3, .5, .7, .9].filter(k => other(b, ...pt(e, e.L * k, .4))).length > 2; e.gable = e.i % 2 === (b.g ? 0 : 1); e.open = []; if (e.party) { if (e.gable) e.attic = 0; continue; }
+      const m = max(1, floor((e.L - .9) / 2.3)), du = e.L / m, door = floor(hash(n, e.i) * m), shop = e.i === 0 && b.shop ? floor(m / 2) : -1;
+      for (let k = 0; k < b.f; k++) for (let i = 0; i < m; i++) {
+        const u = (i + .5) * du, y = k * FLOOR; if (other(b, ...pt(e, u, .5))) continue; if (b.holes?.some(h => h.e === e.i && hypot(h.u - u, h.y - y - 1.8) < h.r + .8)) continue;
+        if (!k && shop >= 0 && abs(i - shop) <= .5) { e.open.push({ kind: 'shop', u, u0: u - 1.05, u1: u + 1.05, y0: .6, y1: 2.6 }); continue; }
+        if (!k && (e.i === 0 || e.i === 2) && i === (shop >= 0 ? (shop + 1) % m : door)) { e.open.push({ kind: 'door', u, u0: u - .55, u1: u + .55, y0: .06, y1: 2.5 }); continue; }
+        e.open.push({ kind: 'win', k, u, u0: u - .5, u1: u + .5, y0: y + 1, y1: y + 2.55, burn: hash(n * 3 + i, k * 5 + e.i) < (b.soot ?? .04) });
+      }
+      if (e.gable && !b.ruin) e.open.push({ kind: 'attic', u: e.L / 2, u0: e.L / 2 - .4, u1: e.L / 2 + .4, y0: b.H + .8, y1: b.H + 2 });
+      for (const h of b.holes ?? []) if (h.e === e.i) e.open.push({ kind: 'hole', ...h, pts: blob(h.u, h.y, h.r, n) });
+    }
+  }
+  // Put each second-floor defender behind the nearest real window
+  for (const d of DE) if (d[5] === 3 && d[1] > -19) { let best; for (const b of BLD) for (const e of b.E) for (const o of e.open) if (o.k === 1 && !o.man) { const q = pt(e, o.u), l = hypot(q[0] - d[0], q[1] - d[1]); if (!best || l < best.l) best = { l, e, o }; } best.o.man = true; best.o.burn = false; const q = pt(best.e, best.o.u, -.62); d[0] = q[0]; d[1] = q[1]; d[5] = 3.15; d[4] = 'aim'; d[2] = best.e.o[0]; d[3] = best.e.o[1]; }
+  for (const d of DE) if (d[4] === 'sill') { d[4] = 'aim'; d[1] = -20.75; d[5] = 3.3; } DE[0][1] = -24.2;
+}
+const wood = b => WOODS[b.n % WOODS.length];
+function dressWall(b, e) {
+  const skin = b.b ? 'brick' : 'plaster', col = b.b ?? b.c, trim = b.b ? '#cfc6b2' : '#c5bda9', w = wood(b);
+  for (const o of e.open) {
+    if (o.dead) continue; const M = (z, s, dy = 0, du = 0) => onWall(e, o.u + du, o.y0 + dy, z, s), r = hash(o.u * 3 + b.n, o.y0 + e.i);
+    if (o.kind === 'hole') { scar(e, o); continue; }
+    if (o.kind === 'door') { put('trim', new THREE.BoxGeometry(1.5, .22, .2).applyMatrix4(onWall(e, o.u, 2.62, .02)), trim); put('trim', new THREE.BoxGeometry(1.4, .16, .7).applyMatrix4(onWall(e, o.u, .08, .2)), '#a9a498'); if (r > .22) { inst('door', M(-.2, [1, 1, 1]), w); } continue; }
+    if (o.kind === 'shop') {
+      const g = new THREE.BoxGeometry(1, 1, 1), B = (x, y, z, sx, sy, sz, c = w) => put('paint', g.clone().applyMatrix4(onWall(e, o.u + x * 1, y, z, [sx, sy, sz])), c); for (const x of [-1.12, 1.12]) B(x, 1.4, .05, .2, 2.7, .16); B(0, .34, .04, 2.1, .5, .12); B(0, 2.02, -.1, 2.1, .06, .08); for (const x of [-.35, .35]) B(x, 1.6, -.1, .05, 2, .08); B(0, 2.9, .07, 3, .56, .2); B(0, 3.22, .12, 3.2, .08, .32);
+      pic('sign', b.shop, onWall(e, o.u, 2.9, .18), 2.8, .46); if (r > .5) inst('shard', M(-.12, [2.1, 1.3, 1])); continue;
+    }
+    const s = o.kind === 'attic' ? [.8, 1.2 / 1.55, 1] : [1, 1, 1]; inst('sill', M(.0, s), trim); inst('lintel', M(.0, s, o.y1 - o.y0), b.b ? trim : '#b9b09c');
+    if (o.burn) { pic('decal', 'soot', onWall(e, o.u, o.y1 + 1.16, .016), 2.2, 2.7); if (r > .4) inst('frame', M(-.17, s), '#1a1714'); continue; }
+    inst('frame', M(-.17, s), o.k === 0 && r < .3 ? '#8b8674' : '#b3ac99'); if (!o.man) inst(r < .4 ? 'glass' : r < .75 ? 'broken' : 'shard', M(-.17, s));
+    if (o.kind === 'win' && o.k > 0 && b.n % 3 !== 1) for (const q of [-1, 1]) { const v = hash(o.u + q, o.y0 * 1.7 + b.n); if (v < .1) continue; const m = onWall(e, o.u + q * (o.u1 - o.u0 + .52) / 2, o.y0, .045); if (v < .2) m.multiply(at(0, -.12, .03, 0, [1, 1, 1], 0, q * .16)); inst('shutter', m, w); }
+  }
+  if (e.party) return;
+  const strip = (y, h, d, c = trim, z = 0) => put('trim', new THREE.BoxGeometry(e.L + d * 1.4, h, d * 2).applyMatrix4(onWall(e, e.L / 2, y, z)), c);
+  if (b.ruin) return; strip(.3, .6, .05, '#9b968a'); if (e.i === 0 || b.b) for (let k = 1; k < b.f; k++) strip(k * FLOOR + .1, .14, .045); if (!e.gable) strip(b.H - .12, .24, .1);
+  if (b.b && b.n % 2) for (const u of [.2, e.L - .2]) if (!other(b, ...pt(e, u < 1 ? -.4 : e.L + .4, -.3))) for (let y = .8, i = 0; y < b.H - .3; y += .42, i++) inst('quoin', onWall(e, u + (u < 1 ? 1 : -1) * (i & 1 ? .07 : -.03), y, .012, [i & 1 ? .52 : .34, .36, .05]), trim);
+  for (let i = 0, m = floor(hash(b.n, e.i + 9) * 3) + (e.i === 0 ? 1 : 0); i < m; i++) pic('decal', b.b || hash(i, b.n) < .55 ? 'pocks' : 'peel', onWall(e, 1.2 + hash(i + 3, b.n + e.i) * (e.L - 2.4), 1.6 + hash(b.n, i + e.i * 2) * (b.H - 3), .013 + i * .0015), 2.4, 1.8);
+  if (!e.gable) { const q = pt(e, 0, .43), v = pt(e, e.L, .43), y = b.H - .13; put('zinc', limb([q[0], y, q[1]], [v[0], y, v[1]], .075, .075, 7)); const c = pt(e, .35, .1); put('zinc', limb([c[0], .1, c[1]], [c[0], b.H - .2, c[1]], .05, .05, 7)); }
+}
+const beam = (a, b, w, h, c = '#8d7c69', k = 'beam') => { const A = V(...a), X = V(...b).sub(A), L = X.length(); X.divideScalar(L); const Z = V().crossVectors(X, abs(X.y) > .95 ? V(1, 0, 0) : V(0, 1, 0)).normalize(), Y = V().crossVectors(Z, X); inst(k, new THREE.Matrix4().makeBasis(X, Y, Z).setPosition(...A.addScaledVector(X, L / 2).toArray()).multiply(new THREE.Matrix4().makeScale(L, h, w)), c); };
+const jag = (p, amp, step = .35) => p.flatMap((a, i) => { const b = p[(i + 1) % p.length]; if (!a.cut || !b.cut) return [a]; const dx = b[0] - a[0], dy = b[1] - a[1], L = hypot(dx, dy), N = Math.ceil(L / step), o = [a]; for (let j = 1; j < N; j++) { const w = (hash(j * 1.3, a[0] * 2 + a[1]) - .5) * amp * 2; o.push([a[0] + dx * j / N - dy / L * w, a[1] + dy * j / N + dx / L * w]); } return o; });
+// One roof slope: eave a-b, ridge f-e. keep(x, z, y) > 0 is what survives; hole is a ragged gap with rafters behind it.
+function slope(a, b, f, e, tone, col, { hole, keep, raft } = {}) {
+  let A = V(...a), B = V(...b), F = V(...f), E = V(...e), X = B.clone().sub(A).normalize(), Y = E.clone().sub(A), Z; Y.addScaledVector(X, -Y.dot(X)).normalize(); Z = V().crossVectors(X, Y); if (Z.y < 0) return slope(b, a, e, f, tone, col, { hole: hole && [1 - hole[0], ...hole.slice(1)], keep, raft });
+  const to = p => { const v = p.clone().sub(A); return [v.dot(X), v.dot(Y)]; }, W = q => A.clone().addScaledVector(X, q[0]).addScaledVector(Y, q[1]); let p = [A, B, F, E].map(to); const len = p[1][0], up = p[2][1];
+  if (keep) p = jag(clip(p, q => { const v = W(q); return keep(v.x, v.z, v.y); }), .45); if (p.length > 2) { const sh = new THREE.Shape(p.map(q => new THREE.Vector2(...q))); if (hole) sh.holes.push(new THREE.Path(blob(hole[0] * len, hole[1] * up, hole[2], len, 19).map(q => new THREE.Vector2(...q)))); put(tone, new THREE.ExtrudeGeometry(sh, { depth: .09, bevelEnabled: false }).applyMatrix4(new THREE.Matrix4().makeBasis(X, Y, Z).setPosition(A)), col); }
+  if (hole || raft) for (let u = .3; u < len; u += .62) { if (hole && abs(u - hole[0] * len) > hole[2] + 1) continue; let v1 = up - .05; if (keep) { const s = v => { const w = W([u, v]); return keep(w.x, w.z, w.y) + 1.6 * hash(u, 2); }; if (s(.3) < 0) continue; while (v1 > .5 && s(v1) < 0) v1 -= .3; } if (hole && hash(u, len) < .25) v1 = up * .55; const p = W([u, .25]).addScaledVector(Z, -.1), q = W([u, v1]).addScaledVector(Z, -.1); beam(p.toArray(), q.toArray(), .09, .14, '#6f6152'); }
+  if (hole) for (let v = hole[1] * up - hole[2]; v < hole[1] * up + hole[2]; v += .3) if (hash(v, 4) > .35) { const p = W([hole[0] * len - hole[2] - .3, v]).addScaledVector(Z, -.03), q = W([hole[0] * len + hole[2] * (hash(v, 1) - .2) + .3, v]).addScaledVector(Z, -.03); beam(p.toArray(), q.toArray(), .05, .035, '#85745f'); }
+}
+function roof(b, tone, col, keep) {
+  const E = b.E, r = b.g ? 1 : 0, ds = E.map(e => e.party ? -.01 : e.gable ? .16 : .42), q = offset(b.p, ds), lift = d => b.H - d * .86 + .02, ys = b.H + b.rise + .02, P = i => q[(i + r) % 4], [a, c, d, g] = [0, 1, 2, 3].map(P), M = (u, v) => [(u[0] + v[0]) / 2, (u[1] + v[1]) / 2], e = M(a, g), f = M(c, d), y0 = lift(ds[r]), y1 = lift(ds[(r + 2) % 4]), up = (p, y) => [p[0], y, p[1]], opt = i => ({ hole: b.roof?.[0] === i ? b.roof.slice(1) : null, keep, raft: !!keep });
+  slope(up(a, y0), up(c, y0), up(f, ys), up(e, ys), tone, col, opt(0)); slope(up(d, y1), up(g, y1), up(e, ys), up(f, ys), tone, col, opt(1)); if (keep) return;
+  put('tile', limb(up(e, ys + .03), up(f, ys + .03), .13, .13, 8), '#c9a794'); const L = hypot(f[0] - e[0], f[1] - e[1]), ry = Math.atan2(f[0] - e[0], f[1] - e[1]) + PI / 2;
+  if (b.plain) return;
+  for (const t of [.14, .84]) if (hash(b.n, t * 9) > .25) { const x = lerp(e[0], f[0], t), z = lerp(e[1], f[1], t); put('brick', box(.95, 2.1, .62, x, ys - .9, z, ry), '#c9b3a6'); put('trim', box(1.1, .12, .76, x, ys + 1.18, z, ry), '#a8a193'); for (const k of [-.27, .27]) put('tile', cyl(.1, .13, .42, 10).translate(k, 0, 0).rotateY(ry).translate(x, ys + 1.28, z), '#d0a08a'); }
+  if (b.f > 3 || b.n % 4 === 2) { const s = E[r], n = s.L > 9 ? 2 : 1; for (let i = 0; i < n; i++) { if (s.party) break; const u = s.L * (i + .5 + (n > 1 ? (i ? -.1 : .1) : 0)) / n, m = onWall(s, u, b.H, 0), w = (g, t, c) => put(t, g.applyMatrix4(m), c); w(box(1.35, 1.65, 2.1, 0, .35, -1.75), b.b ? 'brick' : 'plaster', b.b ?? b.c); inst('frame', onWall(s, u, b.H + .55, -.72, [.85, .84, 1]), '#b3ac99'); inst(hash(u, 3) < .5 ? 'glass' : 'broken', onWall(s, u, b.H + .55, -.7, [.85, .84, 1])); const g = new THREE.Shape([[-.95, 0], [0, .72], [.95, 0], [.95, -.08], [0, .62], [-.95, -.08]].map(v => new THREE.Vector2(...v))); w(new THREE.ExtrudeGeometry(g, { depth: 2.6, bevelEnabled: false }).translate(0, 1.95, -3), 'slate', '#c5c5c5'); w(tris([[[-.8, 1.95, -.72], [.8, 1.95, -.72], [0, 2.58, -.72]]], V(0, 2, -9)), 'plaster', '#b9b09c'); } }
+}
+// Second, thinner skin inside each wall: one paper per storey
+function lining(b, e, top, N, open) { for (let k = 0; k < b.f; k++) { const [t, c] = b.ruin && k === 0 ? ['tilew', '#d8d6c8'] : pick(PAPERS, b.n * 5 + k), y0 = k * FLOOR + .15, y1 = y0 + 2.7; panel(e, { t: .03, inset: .36, end: .36, y0, top: u => min(top(u), y1), N, open: open.filter(o => (o.y1 ?? o.y + o.r) > y0 && (o.y0 ?? o.y - o.r) < y1).map(o => o.pts ? { ...o, pts: o.pts.map(q => [q[0], clamp(q[1], y0 + .06, y1 - .12)]) } : { ...o, y0: max(o.y0, y0 + .04) }), face: t, color: _c.set(c).multiplyScalar(b.ruin ? 1 : .55).getStyle() }); } }
+const across = (p, i, k = .5) => { const e = edge(p, i), a = pt(e, e.L * k), g = edge(p, (i + 2) % 4), c = pt(g, g.L * (1 - k)), L = hypot(c[0] - a[0], c[1] - a[1]), d = [(c[0] - a[0]) / L, (c[1] - a[1]) / L]; return { a, b: c, d, o: [d[1], -d[0]], L, i: 9 }; };
+function house(b) {
+  const skin = b.b ? 'brick' : 'plaster', col = b.b ?? b.c;
+  for (const e of b.E) { const top = u => e.gable ? b.H + b.rise * (1 - abs(2 * u / e.L - 1)) : b.H; panel(e, { top, N: e.gable ? 2 : 1, open: e.open, face: skin, color: col }); lining(b, e, () => 99, 1, e.open); dressWall(b, e); }
+  const q = offset(b.p, -.3); for (let k = 0; k <= b.f; k++) put('floor', prism(q, k ? k * FLOOR - .12 : .02, k * FLOOR + .15), '#8f8171'); for (let k = 0; k < b.f; k++) for (const i of [0, 1]) { const [t, c] = pick(PAPERS, b.n * 5 + k), e = across(b.p, i); panel(e, { t: .12, inset: -.06, end: .4, y0: k * FLOOR + .15, top: () => (k + 1) * FLOOR - .12, open: [{ u0: e.L * .3, u1: e.L * .3 + .85, y0: k * FLOOR + .18, y1: k * FLOOR + 2.2 }], face: t, color: _c.set(c).multiplyScalar(.55).getStyle() }); }
+  roof(b, b.n % 5 === 3 ? 'slate' : 'tile', ['#fff', '#e9d8cc', '#d8cfc6', '#f3e3d2'][b.n % 4]);
+}
+/* A ruin is a house cut by a sloping blast plane: s > 0 is the side still standing. Each floor
+   breaks off further back than the one below, and what fell lies in the mounds in front. */
+function ruin(b) {
+  const { q, n, k: run } = b.ruin, S = (x, z) => (x - q[0]) * n[0] + (z - q[1]) * n[1], cutAt = k => -3 + k * run, skin = b.b ? 'brick' : 'plaster', col = b.b ?? b.c;
+  const crest = (x, z, cap) => { const s = S(x, z), v = 1 + (s + 3) * FLOOR / run * .8, m = (fbm(x * .9, z * .9) - .5) * 4 + (hash(floor(x * 2.2), floor(z * 2.2)) - .5) * .5; return clamp(v + m * (s > run * (b.f + 1.4) ? 0 : 1), .35 + hash(floor(x * 2), floor(z * 2)) * .7, cap); };
+  const wall = (e, o, open = []) => { const N = Math.ceil(e.L / .22), cap = o.cap ?? (u => b.H + (e.gable ? b.rise * (1 - abs(2 * u / e.L - 1)) : 0)), h = Array.from({ length: N + 1 }, (_, i) => { const u = e.L * i / N, [x, z] = pt(e, u); return crest(x, z, cap(u)); }), w = open.map(v => { let m = 99; h.forEach((y, i) => { const u = e.L * i / N; if (u > v.u0 - .25 && u < v.u1 + .25) m = min(m, y); }); if (m < v.y1 + .3) { if (m > v.y0 - .1) h.forEach((y, i) => { const u = e.L * i / N; if (u >= v.u0 && u <= v.u1) h[i] = v.y0; }); v.dead = m < v.y0; v.torn = !v.dead; } return v; }), top = u => { const t = clamp(u / e.L * N, 0, N - .001), i = floor(t); return lerp(h[i], h[i + 1], t - i); }; panel(e, { ...o, top: o.lid ? u => min(top(u), o.lid) : top, N, open: w.filter(v => !v.dead && !v.torn) }); return { top, N, w }; };
+  for (const e of b.E) { const { top, N, w } = wall(e, { face: skin, color: col, side: 'brick', sideColor: '#e8d4c6' }, e.open); lining(b, e, top, N, w.filter(v => !v.dead && !v.torn)); e.open = w.filter(v => !v.dead && !v.torn); dressWall(b, e); e.top = top; }
+  for (const i of [0, 1]) { const e = across(b.p, i); e.L -= .7; e.a = pt(e, .35); for (let k = 0; k < b.f; k++) { const [t, c] = pick(PAPERS, b.n * 5 + k + 3), y0 = k * FLOOR + .15; wall(e, { t: .14, inset: -.07, end: .02, y0, lid: y0 + 2.7, face: t, side: 'brick', color: c, cap: () => b.H }, [{ u0: e.L * .3, u1: e.L * .3 + .85, y0: y0 + .03, y1: y0 + 2.05 }]); } }
+  const floorPoly = offset(b.p, -.38), keep = (k, d = 0) => v => S(v[0], v[1]) - cutAt(k) - d;
+  for (let k = 0; k <= b.f; k++) {
+    const y = k * FLOOR; if (!k) { put('floor', prism(floorPoly, .02, .15), '#6d6256'); continue; } const c = clip(floorPoly, keep(k)); if (c.length < 3) continue; put('floor', prism(jag(c, .4), y + .06, y + .15), '#b7a48d'); put('inner', prism(jag(clip(floorPoly, keep(k, .35)), .3), y - .14, y - .1), '#a8a294');
+    const cuts = c.filter(v => v.cut); if (cuts.length === 2) { const [A, B] = cuts, L = hypot(B[0] - A[0], B[1] - A[1]); for (let u = .25; u < L; u += .5) { const x = lerp(A[0], B[0], u / L), z = lerp(A[1], B[1], u / L), o = .2 + hash(u, k + b.n) * 1.1, dr = hash(u, k * 3) < .18 ? -.7 : -.05 * o; if (inside(floorPoly, x - n[0] * o, z - n[1] * o)) beam([x + n[0] * 2.2, y - .02, z + n[1] * 2.2], [x - n[0] * o, y - .02 + dr, z - n[1] * o], .08, .17, '#7d6b57'); } }
+  }
+  const at0 = cutAt(b.f + .5); roof(b, 'tile', '#ead6c8', (x, z, y) => S(x, z) - at0 - (y - b.H) * .25 - (noise(x, z) - .5));
+  // Rooms keep their furniture wherever floor and wall both survive
+  const sets = [['stove', 'dresser', 'sink'], ['fire', 'books', 'sofa', 'piano'], ['bed', 'wardrobe', 'wash', 'drawers'], ['bed', 'drawers', 'wardrobe']]; let c = b.n;
+  for (let k = 0; k < b.f; k++) { const y = k * FLOOR + .15, used = []; for (const e of b.E) for (const t of [.25, .75]) { const [x, z] = pt(e, e.L * t, -.42), [x2, z2] = pt(e, e.L * t, -1.7); if (min(S(x, z), S(x2, z2)) < cutAt(k) + .7 || e.top(e.L * t) < y + 1.7 || used.some(q => hypot(q[0] - x2, q[1] - z2) < 2.3)) continue; used.push([x2, z2]); furnish(pick(sets[k], ++c), at(x, y, z, Math.atan2(-e.o[0], -e.o[1])), k); const [px, pz] = pt(e, e.L * (t + (t < .5 ? .14 : -.14)), -.41); if (e.top(e.L * t) > y + 2.4 && hash(c, 5) > .3) furnish('picture', at(px, y + 1.6, pz, Math.atan2(-e.o[0], -e.o[1]), [1, 1, 1], 0, (hash(c, 8) - .5) * .4), k); }
+    const m = mean(b.p); for (const [i, t] of [[0, .25], [1, .25], [2, .25], [3, .25]]) { const v = b.p[i], x = lerp(m[0], v[0], .46), z = lerp(m[1], v[1], .46); if (S(x, z) > cutAt(k) + 1.1 && !used.some(q => hypot(q[0] - x, q[1] - z) < 1.25)) { furnish(k > 1 ? 'rug' : 'table', at(x, y, z, .4 + i), k); if (k < 2) furnish('lampshade', at(x, y + 2.68, z), k); } } }
+}
+const FURN = {
+  bed: () => [['beam', box(1.45, .28, 1.95, 0, .18, 1)], ['beam', box(1.5, 1.1, .07, 0, 0, .05)], ['beam', box(1.5, .65, .07, 0, 0, 1.98)], ['fabric', box(1.36, .2, 1.86, 0, .44, 1), '#fff6e2'], ['fabric', box(1.44, .1, 1.15, 0, .58, 1.38), '#8b4a40'], ['fabric', box(.58, .14, .36, -.34, .63, .3), '#fffaf0'], ['fabric', box(.58, .14, .36, .34, .63, .3), '#fffaf0']],
+  wardrobe: () => [['beam', box(1.3, 2, .55, 0, 0, .3), '#9a7a5c'], ['beam', box(1.42, .12, .64, 0, 2, .3), '#8a6a4e'], ['beam', box(.6, 1.7, .03, -.31, .18, .59), '#b08f6d'], ['beam', box(.6, 1.7, .03, .5, .18, .82, 1.1), '#b08f6d']],
+  drawers: () => [['beam', box(1, .9, .48, 0, 0, .26), '#a5805e'], ...[0, 1, 2].map(i => ['beam', box(.9, .24, .03, 0, .08 + i * .27, .51 + (i === 1 ? .12 : 0)), '#c09a74']), ['trim', box(1.06, .04, .52, 0, .9, .26), '#d8d4ca'], ['glass', box(.5, .6, .02, 0, 1, .06)]],
+  wash: () => [['beam', box(.8, .74, .45, 0, 0, .25), '#b5b0a2'], ['trim', cyl(.22, .14, .13, 14).translate(0, .75, .26), '#eeeade'], ['trim', cyl(.09, .11, .28, 10).translate(.28, .75, .2), '#eeeade']],
+  stove: () => [['iron', box(.95, .78, .62, 0, .08, .34)], ['iron', box(1, .05, .68, 0, .86, .34)], ['iron', cyl(.07, .07, 1.75, 10).translate(-.3, .9, .15)], ['zinc', cyl(.15, .14, .2, 12).translate(.2, .91, .36)]],
+  dresser: () => [['beam', box(1.4, .88, .5, 0, 0, .27), '#8f8a72'], ['beam', box(1.4, 1.1, .05, 0, .88, .05), '#8f8a72'], ...[0, 1, 2].map(i => ['beam', box(1.4, .04, .26, 0, 1.15 + i * .38, .16), '#8f8a72']), ...[-.5, -.2, .15, .45].map((x, i) => ['trim', new THREE.CylinderGeometry(.12, .12, .02, 14).rotateX(1.35).translate(x, 1.32 + (i & 1) * .38, .12), '#e8e2d2'])],
+  sink: () => [['trim', box(1.1, .22, .5, 0, .68, .28), '#dcd8cc'], ['brick', box(.16, .68, .42, -.42, 0, .26)], ['brick', box(.16, .68, .42, .42, 0, .26)], ['zinc', limb([0, 1.25, .04], [0, 1.2, .25], .02)]],
+  fire: () => [['trim', box(1.5, .12, .42, 0, 1.12, .2), '#c9c3b5'], ['trim', box(.24, 1.12, .32, -.55, 0, .16), '#c9c3b5'], ['trim', box(.24, 1.12, .32, .55, 0, .16), '#c9c3b5'], ['dark', box(.88, 1, .05, 0, 0, .06)], ['brick', box(1.5, 1.44, .3, 0, 1.24, .13), '#cdb6a8'], ['trim', box(.2, .3, .12, 0, 1.24, .2), '#5c4632']],
+  books: () => [['beam', box(1.2, 1.9, .3, 0, 0, .16), '#6f543c'], ...[0, 1, 2, 3].flatMap(j => Array.from({ length: 11 }, (_, i) => ['paint', box(.07, .2 + hash(i, j) * .1, .1, -.5 + i * .1, .16 + j * .44, .32), pick(['#6b3a2e', '#3f4a3c', '#8a7a55', '#2f3a4a', '#a08c6a'], i * 3 + j)]))],
+  sofa: () => [['fabric', box(1.8, .42, .8, 0, .08, .45), '#7d8268'], ['fabric', box(1.8, .5, .2, 0, .46, .12), '#7d8268'], ['fabric', box(.2, .6, .8, -.95, .08, .45), '#747a60'], ['fabric', box(.2, .6, .8, .95, .08, .45), '#747a60']],
+  piano: () => [['beam', box(1.5, 1.25, .5, 0, 0, .28), '#3e2c20'], ['beam', box(1.5, .1, .32, 0, .66, .66), '#3e2c20'], ['trim', box(1.3, .02, .16, 0, .76, .72), '#efe9da'], ['beam', box(.5, .5, .35, .1, 0, 1.25, .3), '#4a3526']],
+  table: () => [['beam', box(1.35, .05, .85, 0, .72), '#a5866a'], ...[[-.58, -.34], [.58, -.34], [-.58, .34], [.58, .34]].map(([x, z]) => ['beam', box(.07, .72, .07, x, 0, z), '#9a7a5e']), ...[[0, .75, 0], [.95, 0, 1.4], [-.2, -.8, 3]].flatMap(([x, z, r]) => chair(x, z, r)), ['trim', cyl(.13, .09, .07, 12).translate(.2, .77, .1), '#ded8c8']],
+  rug: () => [['fabric', box(1.9, .02, 1.3), '#8a5348'], ...chair(.3, .2, .8)],
+  picture: () => [['beam', box(.5, .62, .04), '#5d4631'], ['paint', box(.4, .52, .05, 0, .05), '#8d8a70']],
+  lampshade: () => [['iron', cyl(.008, .008, .5, 4).translate(0, -.5, 0)], ['trim', cyl(.06, .24, .16, 14).translate(0, -.66, 0), '#cfc7a6']],
+};
+const chair = (x, z, r) => [box(.4, .04, .4, 0, .44), box(.4, .42, .04, 0, .5, -.19), ...[[-.17, -.17], [.17, -.17], [-.17, .17], [.17, .17]].map(([a, b]) => box(.04, .44, .04, a, 0, b))].map(g => ['beam', g.rotateY(r).translate(x, 0, z), '#94765a']);
+const furnish = (k, m) => { for (const [t, g, c = '#a98b6e'] of FURN[k]()) put(t, g.applyMatrix4(m), c); };
+
+function church() {
+  const { y, tower, nave, choir } = CHURCH, E = nave.map((_, i) => edge(nave, i)), H = 9.5 + y, D = E[1].L, rise = D * .43, W = '#e3d9c4'; put('trim', prism(offset(nave, .45), 0, y), '#b5ae9f'); put('trim', prism(offset(choir, .3), 0, y), '#b5ae9f');
+  const bays = [-6.25, -1.55, 3.15, 7.85, 12.55], arch = (u, w = 1.5, y0 = 4.15, y1 = 8.7) => ({ u, u0: u - w / 2, u1: u + w / 2, y0, y1, arch: 1 });
+  for (const e of E) {
+    const side = e.i === 0 || e.i === 2, open = side ? bays.map(x => arch(e.i ? 16 - x : x + 10)) : [], hole = e.i === 0 && { u: 17.85, y: 6.2, r: 1.6, pts: blob(17.85, 6.2, 1.6, 5, 21) }; if (hole) { open.splice(3, 1, hole); scar(e, hole, .02, 'blastS'); }
+    panel(e, { t: .7, top: u => side ? H : H + rise * (1 - abs(2 * u / e.L - 1)), N: side ? 1 : 2, open, face: 'ashlar', color: W }); if (!side) continue; put('trim', new THREE.BoxGeometry(e.L, .3, .5).applyMatrix4(onWall(e, e.L / 2, H - .2, .05)), '#cfc6b2'); put('trim', new THREE.BoxGeometry(e.L, .2, .3).applyMatrix4(onWall(e, e.L / 2, 3.75, .02)), '#cfc6b2');
+    for (const [i, o] of open.entries()) if (!o.pts) { const B = (x, yy, w, h) => put('trim', new THREE.BoxGeometry(w, h, .14).applyMatrix4(onWall(e, o.u + x, yy, -.35)), '#cfc6b2'), man = e.i === 0 && [0, 2, 4].includes(i); B(0, 6.1, .12, 3.9); for (const v of [5.4, 6.7]) B(0, v, 1.5, .08); const p = outline({ ...o, u0: -.75, u1: .75, y0: man ? 5.4 : o.y0 }), g = new THREE.ShapeGeometry(new THREE.Shape(p.map(q => new THREE.Vector2(...q)))); if (i !== 1 || e.i) put('glass', g.applyMatrix4(onWall(e, o.u, 0, -.36))); }
+    for (let i = 0; i < 6; i++) { const u = e.i ? 24.6 - i * 4.7 : 1.4 + i * 4.7, B = (h, d, y0) => put('ashlar', new THREE.BoxGeometry(.85, h, d).applyMatrix4(onWall(e, u, y0 + h / 2, d / 2)), W); B(3.4, 1.4, 0); B(3.6, .95, 3.4); for (const [yy, d, w] of [[3.4, 1.4, .95], [7, .95, 0]]) put('trim', tris([[[-.47, yy, d + .05], [.47, yy, d + .05], [.47, yy + .8, w]], [[-.47, yy, d + .05], [.47, yy + .8, w], [-.47, yy + .8, w]], [[-.47, yy, d + .05], [-.47, yy + .8, w], [-.47, yy, w]], [[.47, yy, d + .05], [.47, yy + .8, w], [.47, yy, w]]], V(0, yy, 0)).applyMatrix4(onWall(e, u, 0, 0)), '#bdb5a3'); }
+  }
+  roof({ p: nave, E: E.map(e => Object.assign(e, { gable: e.i % 2 === 1, party: false })), H, rise, n: 0, f: 3, plain: true, roof: [0, .66, .42, 2.2] }, 'slate', '#fff', null);
+  choir.forEach((_, i) => { if (i === 5) return; const e = edge(choir, i), o = arch(e.L / 2, min(1.3, e.L * .4), 3.4, 7); panel(e, { t: .6, top: () => 8 + y, open: [o], face: 'ashlar', color: W }); put('glass', new THREE.ShapeGeometry(new THREE.Shape(outline({ ...o, u0: o.u0 - o.u, u1: o.u1 - o.u }).map(q => new THREE.Vector2(...q)))).applyMatrix4(onWall(e, o.u, 0, -.3))); put('trim', new THREE.BoxGeometry(e.L + .1, .28, .4).applyMatrix4(onWall(e, e.L / 2, 8.3, .05)), '#cfc6b2'); });
+  const cc = [16.2, 13.4 + y, -27], o = offset(choir, .35); put('slate', tris(o.map((a, i) => { const b = o[(i + 1) % o.length]; return [[a[0], 8.4, a[1]], [b[0], 8.4, b[1]], cc]; }), V(18, 6, -27)));
+  // Tower: belfry openings on four sides, clock stopped by the bombardment
+  put('trim', prism(offset(tower, .35), 0, 1.6), '#bdb5a3'); for (let i = 0; i < 4; i++) { const e = edge(tower, i), front = e.o[1] > .9, bel = arch(3.5, 1.9, 16.35, 20), slit = arch(3.5, .7, 9, 11.4); panel(e, { t: .8, top: () => 22 + y, open: [bel, slit, ...(front ? [arch(3.5, 1.8, .1, 3.6), { pts: blob(5.1, 12.4, .75, 3) }] : [])], face: 'ashlar', color: W }); if (front) scar(e, { u: 5.1, y: 12.4, r: .75, pts: blob(5.1, 12.4, .75, 3) }, .02, 'blastS'); if (!front) for (let j = 0; j < 9; j++) put('beam', new THREE.BoxGeometry(1.8, .05, .4).rotateX(.6).applyMatrix4(onWall(e, 3.5, 16.5 + j * .33, -.4)), '#8a8071'); else put('beam', new THREE.BoxGeometry(1.75, 3, .1).applyMatrix4(onWall(e, 3.5, 1.6, -.5)), '#5a4634'); pic('sign', 'CLOCK', onWall(e, 3.5, 14.2, .06), 2.1, 2.1); for (const h of [8, 15.3, 21.9]) put('trim', new THREE.BoxGeometry(7.5, .32, .5).applyMatrix4(onWall(e, 3.5, h, .02)), '#cfc6b2'); for (const u of [.1, 6.9]) put('ashlar', new THREE.BoxGeometry(.9, 13, .5).applyMatrix4(onWall(e, u, 6.5, .1)), W); }
+  for (const h of [.4, 8, 15.3]) put('floor', prism(offset(tower, -.7), h, h + .15), '#8d7f6d'); const t = offset(tower, .4), a = mean(tower); put('slate', tris(t.map((p, i) => { const b = t[(i + 1) % 4]; return [[p[0], 22.3, p[1]], [b[0], 22.3, b[1]], [a[0], 36, a[1]]]; }), V(a[0], 22, a[1]))); put('iron', limb([a[0], 35.8, a[1]], [a[0], 37.6, a[1]], .05)); put('iron', limb([a[0] - .45, 37, a[1]], [a[0] + .45, 37, a[1]], .04));
+  put('stone', prism(offset(nave, -.7), .4, .46), '#8d877b'); put('floor', box(24.5, .12, 1.7, 3, 3.18, -21.6)); for (let i = 0; i < 12; i++) beam([-8.6 + i * 2.1, .4, -22.4], [-8.6 + i * 2.1, 3.2, -22.4], .12, .12); for (let i = 0; i < 9; i++) for (const s of [-24.6, -29.6]) { put('beam', box(.42, .45, 3.6, -5 + i * 1.7, .46, s), '#6e5641'); put('beam', box(.06, .9, 3.6, -5.2 + i * 1.7, .46, s), '#6e5641'); }
+}
+
+/* ───────── 6. Rubble, streets, props ───────── */
+const PART = {}; // instanced pieces: [material, geometry, casts shadow]
+function parts() {
+  const P = (k, ...l) => PART[k] = l.map(([t, g, s]) => [t, tint(metres(Array.isArray(g) ? mergeGeometries(g.map(q => metres(q))) : g), '#fff'), s]), b = (w, h, d, x, y, z) => box(w, h, d, x, y, z), pane = (l) => l.map(([x, y, s = 1]) => new THREE.PlaneGeometry(.42 * s, .46 * s).translate(x * .235, .29 + y * .485, 0)), tri = l => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(l.flatMap(q => [q[0], q[1], 0]), 3)); g.computeVertexNormals(); return g; };
+  P('frame', ['paint', [b(.07, 1.55, .08, -.465, 0, 0), b(.07, 1.55, .08, .465, 0, 0), b(1, .07, .08, 0, 0, 0), b(1, .07, .08, 0, 1.48, 0), b(.06, 1.5, .07, 0, 0, .01), b(.94, .035, .05, 0, .51, 0), b(.94, .035, .05, 0, 1, 0)]]);
+  P('glass', ['glass', pane([[-1, 0], [1, 0], [-1, 1], [1, 1], [-1, 2], [1, 2]]), false]); P('broken', ['glass', [...pane([[-1, 0], [1, 1], [1, 2]]), tri([[-.44, 1.02], [-.2, 1.02], [-.44, 1.4]]), tri([[.04, .06], [.42, .06], [.42, .3]])], false]); P('shard', ['glass', [tri([[-.44, .06], [-.1, .06], [-.44, .4]]), tri([[.44, 1.48], [.44, 1.1], [.2, 1.48]]), tri([[.1, .52], [.42, .52], [.42, .8]])], false]);
+  P('sill', ['trim', b(1.24, .1, .3, 0, -.1, .02)]); P('lintel', ['trim', b(1.3, .22, .1, 0, 0, -.01)]); P('quoin', ['trim', new THREE.BoxGeometry(1, 1, 1)]);
+  P('shutter', ['paint', [b(.5, 1.55, .035, 0, 0, 0), ...Array.from({ length: 13 }, (_, i) => new THREE.BoxGeometry(.4, .075, .02).rotateX(-.5).translate(0, .14 + i * .105, .026)), b(.06, 1.55, .055, -.22, 0, .005), b(.06, 1.55, .055, .22, 0, .005)]]);
+  P('door', ['paint', [b(1.06, 2.42, .06, 0, 0, 0), b(.34, .8, .03, -.24, .25, .04), b(.34, .8, .03, .24, .25, .04), b(.34, .95, .03, -.24, 1.2, .04), b(.34, .95, .03, .24, 1.2, .04)]], ['iron', ball([.4, 1.08, .08], .035)]);
+  P('beam', ['beam', new THREE.BoxGeometry(1, 1, 1)]); P('timber', ['wood', new THREE.BoxGeometry(1, 1, 1)]); P('brickbit', ['brickR', new THREE.BoxGeometry(.22, .065, .105)]); P('stonebit', ['stoneR', new THREE.BoxGeometry(.3, .16, .2)]); P('tilebit', ['tileR', new THREE.BoxGeometry(.24, .02, .3)]); const lump = (k, t) => { const g = new THREE.BoxGeometry(1, .6, .5, 3, 2, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), q = hash(floor(x * 7) + k, floor(y * 7) + 3) - .5; p.setXYZ(i, x + q * .22 * Math.sign(x), y + q * .25, z); } g.computeVertexNormals(); return P(t, [k ? 'plasterR' : 'brickR', g]); }; lump(0, 'lumpB'); lump(1, 'lumpP');
+  P('leaf', ['fabric', new THREE.PlaneGeometry(.11, .09).rotateX(-PI / 2 + .15), false]); P('paper', ['trim', new THREE.PlaneGeometry(.21, .29).rotateX(-PI / 2 + .1), false]); P('tuft', ['fabric', [0, 1, 2, 3, 4, 5].map(i => tri([[-.02, 0], [.02, 0], [.03 * (i - 2.5), .2 + .06 * (i % 3)]]).rotateY(i * 1.1).translate(sin(i) * .05, 0, cos(i * 2) * .05)), false]);
+  P('bag', ['bags', new THREE.CapsuleGeometry(.14, .36, 4, 10).rotateZ(PI / 2).scale(1, .82, 1.15)]);
+}
+const ground2 = (x, z) => { for (const [h, p] of YARD) if (inside(p, x, z)) return h + mound(x, z); return ground(x, z); };
+function rubble() {
+  const N = 48, R = 18; for (const [i, [x, z, rx, rz, h, r]] of MOUND.entries()) {
+    const P = [], I = [], c = cos(r), s = sin(r); for (let j = 0; j <= R; j++) for (let i = 0; i < N; i++) { const a = i / N * 2 * PI, d = j / R * 1.02, u = cos(a) * d * rx, w = sin(a) * d * rz, X = x + u * c + w * s, Z = z - u * s + w * c; P.push(X, ground2(X, Z) - (j > R - 2 ? .05 : 0), Z); if (j < R) { const k = j * N + i, n = j * N + (i + 1) % N; I.push(k, n, k + N, n, n + N, k + N); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); put(x > 0 && z > -20 && z < -17 ? 'stoneR' : 'debris', g, i > 5 && h < 1 ? '#c9c0ae' : '#e6d8ca', true);
+    const spot = m => { const a = rnd() * 2 * PI, d = Math.sqrt(rnd()) * m, u = cos(a) * d * rx, w = sin(a) * d * rz, X = x + u * c + w * s, Z = z - u * s + w * c; return [X, ground2(X, Z), Z, d]; }, area = rx * rz, blocked = (X, Z) => BLD.some(b => !b.ruin && inside(b.p, X, Z)) || inside(CHURCH.nave, X, Z);
+    const scatter = (k, n, m, f) => { for (let q = 0; q < area * n; q++) { const [X, Y, Z, d] = spot(m); if (!blocked(X, Z)) f(X, Y, Z, d); } }, any = () => rnd() * 6.28, st = r => (rnd() - .5) * r;
+    const stone = x > 0 && z > -20 && z < -17; scatter('b', 60, 1.35, (X, Y, Z) => inst(stone ? 'stonebit' : 'brickbit', at(X, Y + .02, Z, any(), [1, 1, 1].map(v => v * (.55 + rnd() * .5)), st(1.6), st(1.6)), stone ? '#d9cfba' : pick(['#fff', '#d9c5b8', '#c7b2a5', '#efe4da'], rnd() * 99))); scatter('t', stone ? 1 : 7, 1.2, (X, Y, Z) => inst('tilebit', at(X, Y + .02, Z, any(), [1, 1, .4 + rnd() * .6], st(1), st(1)), '#fff'));
+    scatter('l', 2.4, .9, (X, Y, Z, d) => { const big = rnd() < .8 && !stone, v = (big ? .35 : .22) + rnd() ** 1.5 * (big ? .75 : .4) * min(1, h); inst(big ? 'lumpB' : 'lumpP', at(X, Y + v * .08, Z, any(), [v, v * (big ? 1 : .8), v * (big ? 1 : .5)], st(1.5) - .9, st(1)), stone ? '#8f8674' : big ? pick(['#fff', '#cdbbb0', '#a99a90'], rnd() * 99) : pick(['#8d8272', '#7d7365', '#9c917f'], rnd() * 99)); }); if (h > 1) scatter('w', .5, .8, (X, Y, Z) => { const l = 1 + rnd() * 2.2, a = any(), q = .1 + rnd() * .5; beam([X, Y - .1, Z], [X + cos(a) * l, Y + q * l, Z + sin(a) * l], .1, .16, '#8a7966', 'timber'); });
+  }
+}
+const PROP = {
+  cart: () => [['wood', box(1.5, .08, 2.8, 0, .84)], ...[.95, 1.13].flatMap(y => [['wood', box(.04, .15, 2.8, .76, y)], ['wood', box(.04, .15, 2.8, -.76, y)], ['wood', box(1.5, .15, .04, 0, y, 1.4)]]), ...[-1.3, -.4, .5, 1.3].flatMap(z => [['wood', box(.06, .5, .06, .8, .8, z)], ['wood', box(.06, .5, .06, -.8, .8, z)]]), ...[-1, 1].flatMap(s => [['wood', new THREE.TorusGeometry(.58, .045, 6, 26).rotateY(PI / 2).translate(s * .93, .64, .1)], ['iron', new THREE.TorusGeometry(.63, .02, 5, 26).rotateY(PI / 2).translate(s * .93, .64, .1)], ['wood', new THREE.CylinderGeometry(.1, .1, .2, 10).rotateZ(PI / 2).translate(s * .93, .64, .1)], ...Array.from({ length: 12 }, (_, i) => ['wood', box(.035, .5, .05, 0, .06, 0).rotateX(i * PI / 6).translate(s * .93, .64, .1)])]), ['wood', box(1.9, .09, .09, 0, .6, .1)], ...[-.4, .4].map(x => ['wood', box(.08, .08, 2, x, .72, 2.35)])],
+  crates: () => [[1.1, .65, .7, 0, 0, 0, 0], [.8, .55, .6, .95, 0, .1, .3], [.9, .5, .6, .1, .65, 0, .2]].flatMap(([w, h, d, x, y, z, r]) => [box(w - .05, h - .04, d - .05, 0, .02), ...[-1, 1].flatMap(s => [box(w, .09, .03, 0, .02, s * d / 2), box(w, .09, .03, 0, h - .11, s * d / 2), box(.08, h, .035, w / 2 - .06, 0, s * d / 2), box(.08, h, .035, -w / 2 + .06, 0, s * d / 2)])].map(g => ['wood', g.rotateY(r).translate(x, y, z), '#d3c8a6'])),
+  barrels: () => [[0, 0], [.72, .1], [.3, .62]].flatMap(([x, z], i) => [['rust', cyl(.29, .29, .88, 20).translate(x, 0, z), i ? '#6d7466' : '#7c5f4c'], ...[.02, .3, .58, .86].map(y => ['rust', new THREE.TorusGeometry(.295, .014, 5, 20).rotateX(PI / 2).translate(x, y, z), '#77705f'])]),
+  steps: () => [['stone', box(1.8, .32, .7)], ['stone', box(1.8, .16, 1.2)]],
+  bags: m => { for (let k = 0; k < 4; k++) for (let i = 0; i < 7 - (k & 1); i++) { const u = i - 3 + (k & 1) * .5; inst('bag', m.clone().multiply(at(u * .54, .11 + k * .205, u * u * -.06 + .2, u * .22 + (hash(i, k) - .5) * .25, [1, 1, 1], (hash(k, i) - .5) * .2)), pick(['#fff', '#d9cfb8', '#c8bda3'], i + k * 7)); } return []; },
+  barricade: () => [...FURN.wardrobe().map(([t, g, c]) => [t, g.rotateX(-1.45).translate(-2.7, .6, .8), c]), ...FURN.dresser().map(([t, g, c]) => [t, g.rotateY(.3).translate(-1.1, 0, -.3), c]), ...FURN.drawers().slice(0, 4).map(([t, g, c]) => [t, g.rotateZ(.25).translate(-3.9, 0, -.2), c]), ...FURN.table().slice(0, 5).map(([t, g, c]) => [t, g.rotateX(1.25).translate(-.2, .4, -.2), c]), ['beam', box(3.4, .06, .25, -2.2, 1.05, -.2, .1)], ['beam', box(2.6, .06, .25, -1.6, .5, .6, -.2)]],
+  fountain: () => [['stone', new THREE.CylinderGeometry(3.1, 3.2, .72, 8, 1, true).translate(0, .36, 0)], ['stone', new THREE.CylinderGeometry(2.7, 2.7, .6, 8, 1, true).scale(-1, 1, 1).translate(0, .42, 0)], ['stone', new THREE.RingGeometry(2.62, 3.24, 8).rotateX(-PI / 2).rotateY(PI / 8 * 0 + PI / 2).translate(0, .73, 0)], ['stone', cyl(3.55, 3.6, .18, 8)], ['glass', new THREE.CircleGeometry(2.72, 8).rotateX(-PI / 2).rotateY(PI / 2).translate(0, .46, 0)], ['stone', cyl(.48, .62, 1.5, 8).translate(0, .3, 0)], ['stone', cyl(.6, .5, .2, 8).translate(0, 1.8, 0)], ['stone', new THREE.LatheGeometry([[.1, 0], [.5, .12], [1, .38], [1.05, .46], [.95, .44], [.4, .2]].map(q => new THREE.Vector2(...q)), 20).translate(0, 2, 0)], ['stone', cyl(.16, .3, 1.4, 8).translate(0, 2.2, 0)], ['stone', ball([0, 3.72, 0], .26)]],
+  column: (m, x) => { for (let i = 0; i < 5; i++) { const a = i * 1.257 + x; pic('sign', ['CIRQUE', 'BAL', 'AVIS', 'SAVON', 'CINEMA'][i], m.clone().multiply(at(sin(a) * .675, 1.75, cos(a) * .675, a)), .72, 1.05); } return [['paint', cyl(.65, .65, 2.6, 24).translate(0, .3, 0), '#6d7a68'], ['stone', cyl(.74, .78, .3, 24)], ['zinc', cyl(.8, .74, .2, 24).translate(0, 2.9, 0), '#6d7a68'], ['zinc', new THREE.SphereGeometry(.72, 20, 8, 0, 6.3, 0, 1.57).scale(1, .75, 1).translate(0, 3.1, 0), '#6d7a68'], ['iron', cyl(.03, .05, .4, 6).translate(0, 3.6, 0)]]; },
+  kiosk: m => { pic('sign', 'JOURNAUX', m.clone().multiply(at(0, 2.3, .97)), 1.9, .32); return [['paint', box(2.1, .95, 1.8), '#5b6a58'], ['paint', box(2.1, 1.5, .08, 0, .95, -.86), '#5b6a58'], ['paint', box(.08, 1.5, 1.8, -1, .95), '#5b6a58'], ['paint', box(.08, 1.5, 1.8, 1, .95), '#5b6a58'], ['beam', box(2.2, .06, .5, 0, .95, 1)], ['paint', box(2.2, .4, .1, 0, 2.1, .9), '#5b6a58'], ['zinc', tris([[[-1.4, 2.5, 1.3], [1.4, 2.5, 1.3], [0, 3.1, 0]], [[1.4, 2.5, 1.3], [1.4, 2.5, -1.3], [0, 3.1, 0]], [[1.4, 2.5, -1.3], [-1.4, 2.5, -1.3], [0, 3.1, 0]], [[-1.4, 2.5, -1.3], [-1.4, 2.5, 1.3], [0, 3.1, 0]]], V(0, 2, 0))], ...Array.from({ length: 7 }, (_, i) => ['trim', box(.2, .02, .28, -.75 + i * .25, 1.02, 1, (hash(i, 2) - .5) * .5), '#d8d0bb'])]; },
+  truck: () => { const R = '#6f675a'; return [['rust', box(.14, .16, 5.7, -.42, .62), R], ['rust', box(.14, .16, 5.7, .42, .62), R], ['rust', box(1.95, .75, .06, 0, .78, -.78), R], ...[-1, 1].flatMap(s => [['rust', box(.06, .72, 1.4, s * .95, .8, -1.48), R], ['rust', box(.07, .75, .07, s * .92, 1.5, -.8), R], ['rust', limb([s * .92, 1.5, -2.1], [s * .86, 2.24, -1.9], .04), R], ['rust', new THREE.TorusGeometry(.5, .13, 5, 10, PI).scale(1, .9, 1.6).rotateY(PI / 2).translate(s * .92, .52, -2.35), R]]), ['rust', box(1.86, .06, 1.25, 0, 2.22, -1.35), R], ['rust', box(1.95, .4, .06, 0, 1.1, -2.12), R], ['rust', box(.86, .62, 1.2, 0, .82, -2.72), R], ['rust', limb([-.43, 1.42, -2.72], [.43, 1.42, -2.72], .1), R], ['rust', box(.95, .8, .08, 0, .66, -3.36), '#4c463d'], ['rust', box(1.9, .16, .1, 0, .5, -3.55), R], ['rust', box(2.2, .1, 3.3, 0, .88, 1.15), R], ...[-1, 1].map(s => ['wood', box(.05, .42, 3.3, s * 1.08, .98, 1.15), '#4a4038']), ['wood', box(2.2, .42, .05, 0, .98, -.48), '#4a4038'], ...[-.3, .7, 1.7, 2.7].map((z, i) => ['rust', new THREE.TorusGeometry(1.05, .022, 5, 18, i === 2 ? 2 : PI).translate(0, 1.4, z), R]), ...[[-1, -2.35], [1, -2.35], [-1, 1.7], [1, 1.7]].flatMap(([x, z], i) => [['rust', new THREE.CylinderGeometry(.27, .27, .2, 16).rotateZ(PI / 2).translate(x * .9, .4, z), '#6b5344'], ...(i !== 1 ? [['iron', new THREE.TorusGeometry(.35, .1, 8, 20).rotateY(PI / 2).translate(x * .9, .44, z)]] : [])])]; },
+};
+function tree(x, y, z, k) { const grow = (a, d, l, r, n) => { const b = a.clone().addScaledVector(d, l); put('bark', limb(a.toArray(), b.toArray(), r, r * .72, n > 2 ? 9 : n > 1 ? 6 : 4), n < 2 ? '#b9b0a2' : '#fff'); if (!n) return; const m = n === 4 ? 4 : 3; for (let i = 0; i < m; i++) { const t = (i + rnd() * .6) / m * 6.28 + n, s = n === 4 ? .75 : .55 + rnd() * .25; grow(b, V(cos(t) * s, .62 + rnd() * .35, sin(t) * s).addScaledVector(d, .8).normalize(), l * (.6 + rnd() * .16), r * .62, n - 1); } }; grow(V(x, y - .05, z), V(st2(.08), 1, st2(.08)).normalize(), 2.2 + hash(x, k) * .7, .19, 4); }
+const st2 = r => (rnd() - .5) * r;
+function props() {
+  for (const [k, x, z, r] of COVER) { const m = at(x, ground2(x, z), z, r); for (const [t, g, c] of PROP[k](m, x)) put(t, g.applyMatrix4(m), c); }
+  WALLS.forEach(([x1, z1, x2, z2, h], n) => { const L = hypot(x2 - x1, z2 - z1), e = { a: [x1, z1], d: [(x2 - x1) / L, (z2 - z1) / L], o: [(z2 - z1) / L, -(x2 - x1) / L], L, i: 0 }, brick = n % 3 !== 1; panel(e, { t: .3, inset: -.15, end: 0, top: () => h, face: brick ? 'brick' : 'plaster', color: brick ? '#dfcabd' : '#b3ab9a' }); put('trim', new THREE.BoxGeometry(L + .04, .1, .44).applyMatrix4(onWall(e, L / 2, h + .04, 0)), '#a39d90'); for (let u = 0; u <= L; u += L / max(1, Math.round(L / 3.4))) put(brick ? 'brick' : 'plaster', new THREE.BoxGeometry(.46, h + .16, .46).applyMatrix4(onWall(e, clamp(u, .2, L - .2), h / 2 + .08, 0)), brick ? '#dfcabd' : '#b3ab9a'); });
+  for (const [i, [x, z, w, d, h, r]] of SHEDS.entries()) { const c = cos(r), s = sin(r), p = [[-w / 2, d / 2], [w / 2, d / 2], [w / 2, -d / 2], [-w / 2, -d / 2]].map(([u, v]) => [x + u * c + v * s, z - u * s + v * c]), g = w < d ? 1 : 0, E = p.map((_, j) => Object.assign(edge(p, j), { gable: j % 2 === (g ? 0 : 1), party: false })), rise = min(w, d) * .43, t = i % 3 ? 'brick' : 'wood', col = i % 3 ? '#d8c4b6' : '#a39a8c'; for (const e of E) { const m = e.L / 2, open = e.i === 0 ? [{ u0: m - 1, u1: m + 1, y0: .03, y1: 2.3 }] : e.L > 5 ? [{ u0: m - .45, u1: m + .45, y0: 1.2, y1: 2 }] : []; panel(e, { t: .22, top: u => h + (e.gable ? rise * (1 - abs(2 * u / e.L - 1)) : 0), N: e.gable ? 2 : 1, open, face: t, color: col }); if (e.i === 0) for (const q of [-.5, .5]) put('wood', new THREE.BoxGeometry(.97, 2.2, .06).applyMatrix4(onWall(e, m + q, 1.13, -.06)), '#8d8677'); } roof({ p, E, H: h, rise, n: 40 + i, f: 1, g, plain: true, roof: i === 3 ? [0, .4, .5, 1.2] : null }, i % 2 ? 'tile' : 'slate', '#e3d5c9', null); }
+  TREES.forEach(([x, z], i) => tree(x, ground2(x, z), z, i));
+  for (const [x, z] of LAMPS) { const y = ground(x, z), m = at(x, y, z), I = g => put('iron', g.applyMatrix4(m)); I(new THREE.LatheGeometry([[.2, 0], [.2, .12], [.12, .2], [.11, .8], [.07, .9], [.055, 1], [.045, 3.3], [.07, 3.36], [.03, 3.45], [.03, 3.6]].map(q => new THREE.Vector2(...q)), 12)); I(cyl(.02, .02, .7, 5).rotateZ(PI / 2).translate(.35, 3.2, 0)); I(cyl(.2, .13, .04, 6).translate(0, 3.6, 0)); I(cyl(.06, .26, .2, 6).translate(0, 4.1, 0)); for (let i = 0; i < 6; i++) { const a = i * PI / 3 + PI / 6; I(limb([cos(a) * .13, 3.62, sin(a) * .13], [cos(a) * .21, 4.12, sin(a) * .21], .012, .012, 4)); } if (hash(x, z) > .45) put('glass', new THREE.CylinderGeometry(.2, .125, .47, 6, 1, true).translate(0, 3.86, 0).applyMatrix4(m)); }
+  // Overhead wires on wall brackets; two spans have come down
+  const wire = (a, b, sag, r = .014) => { for (let i = 0, P = t => [lerp(a[0], b[0], t), lerp(a[1], b[1], t) - sag * 4 * t * (1 - t), lerp(a[2], b[2], t)]; i < 14; i++) put('iron', limb(P(i / 14), P((i + 1) / 14), r, r, 4)); };
+  for (const [a, b, s] of [[[-5, 10.2, 14.3], [26, 10.4, 7], 1.1], [[-5, 10.5, 14.3], [26, 10.7, 6.7], 1.2], [[-24.5, 9.6, -8], [-5, 10.2, 14.3], .9], [[1.7, 8.6, 52], [12, 8.6, 52], .5], [[-2.6, 8.4, 28], [-1.8, 1.0, 33.5], .4], [[26, 9.8, -4.6], [26.2, 9, -13.2], .3]]) wire(a, b, s);
+  // The front-line signpost, period enamel and stencil only
+  put('wood', cyl(.05, .06, 2.7, 8).translate(-21.6, .1, 11.4)); pic('sign', 'VALBRUME', at(-21.6, 2.45, 11.47, .15), 1.3, .3); pic('sign', 'ARLON 38', at(-21.6, 2.1, 11.47, -.12), 1.1, .24);
+  // Autumn leaves drift round the trees and into the gutters
+  for (let i = 0; i < 2600; i++) { const t = TREES[floor(rnd() * TREES.length)], a = rnd() * 6.28, d = rnd() ** .7 * 6.5, x = t[0] + cos(a) * d, z = t[1] + sin(a) * d; if (abs(x) > 59.5 || abs(z) > 59.5 || BLD.some(b => inside(b.p, x, z))) continue; inst('leaf', at(x, ground2(x, z) + .012 + rnd() * .012, z, rnd() * 6, [1, 1, 1].map(() => .7 + rnd() * .7), st2(.4), st2(.4)), pick(['#c98a45', '#a8622f', '#8a6a3a', '#d0a55a', '#6d4a2c'], rnd() * 99)); }
+  for (let i = 0; i < 5200; i++) { const y = YARD[floor(rnd() * YARD.length)], p = y[1], xs = p.map(q => q[0]), zs = p.map(q => q[1]), x = lerp(min(...xs), max(...xs), rnd()), z = lerp(min(...zs), max(...zs), rnd()); if (!inside(p, x, z) || BLD.some(b => inside(b.p, x, z)) || SHEDS.some(s => hypot(x - s[0], z - s[1]) < max(s[2], s[3]) / 2)) continue; inst('tuft', at(x, ground2(x, z), z, rnd() * 6, [1.2, .45 + rnd() * .6, 1.2]), pick(['#8a8a4a', '#a09258', '#6f7440'], rnd() * 99)); }
+  for (let i = 0; i < 90; i++) { const x = -6 + rnd() * 30, z = -16 + rnd() * 60; if (BLD.some(b => inside(b.p, x, z))) continue; inst('paper', at(x, ground2(x, z) + .02, z, rnd() * 6, [1, 1, 1], st2(.3), st2(.3)), '#cfc8b6'); }
+}
+
+/* ───────── 7. Soldiers and tank (mannequins until stage 3) ───────── */
 // Joints per pose, facing +z, metres. 1.75 m tall when standing, helmet included.
 // Index 0 is the supporting (left, +x) side, 1 the trigger side. Hands are put on the rifle below.
 const POSE = {
@@ -306,17 +553,33 @@ function tank() {
   T.position.set(TANK.x, 0, TANK.z); T.rotation.y = TANK.rot; tur.rotation.y = TANK.turret; scene.add(T);
 }
 
-/* ───────── 5. Board, plinth, planning overlays ───────── */
+/* ───────── 8. Board, plinth, planning overlays ───────── */
 function board() {
-  put('road', new THREE.PlaneGeometry(120, 120, 1, 1).rotateX(-PI / 2)); for (const [h, p] of PAVE) put('pave', prism(p, .001, h));
+  put('road', new THREE.PlaneGeometry(120, 120).rotateX(-PI / 2)); for (const [h, p] of PAVE) { put('pave', prism(p, .001, h)); p.forEach((a, i) => { const e = edge(p, i); if ([0, 1].some(k => abs(e.a[k]) > 59.9 && abs(e.b[k]) > 59.9)) return; put('kerb', new THREE.BoxGeometry(e.L, h + .02, .24).applyMatrix4(onWall(e, e.L / 2, (h + .02) / 2, -.1))); }); } for (const [h, p] of YARD) put('earth', prism(p, .002, h));
   // Cut faces: paving, sand bed, town fill, loam, gravel, clay, chalk. Boundaries meet at the corners.
-  const L = [[0, '#6f6f6d'], [.35, '#a7a5a0'], [.75, '#6b6864'], [2.3, '#8a8782'], [3.9, '#a09d97'], [4.8, '#7a7771'], [6.6, '#b4b2ad']], bot = 8.2, depth = (i, x, z) => !i ? 0 : i >= L.length ? bot : L[i][0] + (fbm(x * .07 + i * 13, z * .07 + i * 5) - .5) * min(2, i * .42) + (noise(x * .6 + i, z * .6) - .5) * .12;
-  const ring = [], N = 120; for (let s = 0; s < 4; s++) for (let i = 0; i < N; i++) { const t = -HALF + 120 * i / N; ring.push(s === 0 ? [t, HALF] : s === 1 ? [HALF, -t] : s === 2 ? [-t, -HALF] : [-HALF, t]); }
-  L.forEach(([, c], k) => { const P = []; ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length], y = [depth(k, ...a), depth(k, ...b), depth(k + 1, ...b), depth(k + 1, ...a)].map(v => -v); P.push(a[0], y[0], a[1], a[0], y[3], a[1], b[0], y[2], b[1], a[0], y[0], a[1], b[0], y[2], b[1], b[0], y[1], b[1]); }); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, grey(c)); m.receiveShadow = true; scene.add(m); });
-  put('base', box(121.6, .7, 121.6, 0, -8.9)); put('base', box(125, 3.2, 125, 0, -12.1)); put('base', box(127, .6, 127, 0, -12.7));
+  const L = [[0, '#6b6763'], [.32, '#a8977a'], [.7, '#6a5849'], [2.3, '#6b5743'], [3.9, '#8d8374'], [4.8, '#8c7058'], [6.6, '#bdb8a9']], bot = 8.2, depth = (i, x, z) => !i ? 0 : i >= L.length ? bot : L[i][0] + (fbm(x * .07 + i * 13, z * .07 + i * 5) - .5) * min(2, i * .42) + (noise(x * .6 + i, z * .6) - .5) * .12;
+  const ring = [], N = 160; for (let s = 0; s < 4; s++) for (let i = 0; i < N; i++) { const t = -HALF + 120 * i / N; ring.push(s === 0 ? [t, HALF] : s === 1 ? [HALF, -t] : s === 2 ? [-t, -HALF] : [-HALF, t]); }
+  L.forEach(([, c], k) => { const P = []; ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length], y = [depth(k, ...a), depth(k, ...b), depth(k + 1, ...b), depth(k + 1, ...a)].map(v => -v); P.push(a[0], y[0], a[1], a[0], y[3], a[1], b[0], y[2], b[1], a[0], y[0], a[1], b[0], y[2], b[1], b[0], y[1], b[1]); }); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); put(k ? 'strata' : 'debris', g, c); });
+  // The old brick sewer runs under the main street and the east street
+  for (const [x, z, r] of [[8.2, 60, 0], [60, -13, PI / 2]]) { const m = at(x, -2.5, z, r); for (let i = 0; i < 22; i++) { const a = i / 22 * 2 * PI; put('brick', new THREE.BoxGeometry(.24, .3, .16).rotateZ(-a).translate(sin(a) * .92, cos(a) * .92, .02).applyMatrix4(m), i % 3 ? '#e0ccc0' : '#c2ab9e'); } put('dark', new THREE.CircleGeometry(.84, 24).translate(0, 0, .03).applyMatrix4(m)); put('glass', new THREE.CircleGeometry(.8, 24, PI * 1.15, PI * .7).translate(0, 0, .045).applyMatrix4(m)); }
+  put('base', box(121.6, .7, 121.6, 0, -8.9)); put('base', box(125, 3.2, 125, 0, -12.1)); put('base', box(127, .6, 127, 0, -12.7)); pic('sign', 'PLATE', at(0, -10.5, 62.53), 15, 1.9);
   const cv = document.createElement('canvas'), g = cv.getContext('2d'); cv.width = cv.height = 512; g.shadowColor = '#000'; g.shadowBlur = 60; g.shadowOffsetX = 1012; g.shadowOffsetY = 1000; g.fillRect(-1000 + 128, -1000 + 128, 256, 256);
-  const f = new THREE.Mesh(new THREE.PlaneGeometry(260, 260).rotateX(-PI / 2).translate(0, -12.72, 0), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, opacity: .55, depthWrite: false })); scene.add(f);
+  const f = new THREE.Mesh(new THREE.PlaneGeometry(260, 260).rotateX(-PI / 2).translate(0, -12.72, 0), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, opacity: .7, depthWrite: false })); scene.add(f);
 }
+function pictures() {
+  const cv = document.createElement('canvas'), W = cv.width = cv.height = 2048, g = cv.getContext('2d'); let X = 0, Y = 0, rowH = 0; const cell = (n, w, h, f) => { if (X + w > W) { X = 0; Y += rowH + 4; rowH = 0; } g.save(); g.beginPath(); g.rect(X, Y, w, h); g.clip(); g.translate(X, Y); f(w, h); g.restore(); ATLAS[n] = [X / W, Y / W, w / W, h / W]; X += w + 4; rowH = max(rowH, h); };
+  const wear = (w, h, n = 260) => { for (let i = 0; i < n; i++) { g.fillStyle = `rgba(${rnd() < .5 ? '60,45,32' : '20,18,15'},${rnd() * .16})`; const r = rnd() ** 3 * h * .22 + 1; g.beginPath(); g.ellipse(rnd() * w, rnd() * h, r, r * (.4 + rnd()), rnd() * 3, 0, 7); g.fill(); } }, text = (t, x, y, px, w, c, f = '700 {}px "Playfair Display",Georgia,serif') => { g.font = f.replace('{}', px); g.fillStyle = c; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, x, y, w); };
+  for (const [i, t] of ['HOTEL DU LION', 'BOULANGERIE', 'TABAC', 'PHARMACIE', 'GARAGE MOREAU', 'BANQUE DE VALBRUME', 'EPICERIE GENERALE', 'LIBRAIRIE', 'JOURNAUX'].entries()) cell(t, 660, 108, (w, h) => { g.fillStyle = ['#3c4a3f', '#6a4a30', '#5a2a22', '#33493f', '#3a4149', '#43392e', '#5d5236', '#34404c', '#3d4a3c'][i]; g.fillRect(0, 0, w, h); g.strokeStyle = '#b79c62'; g.lineWidth = 4; g.strokeRect(9, 9, w - 18, h - 18); text(t.replace('HOTEL', 'HÔTEL').replace('EPICERIE GENERALE', 'ÉPICERIE GÉNÉRALE'), w / 2, h / 2 + 4, 62, w - 60, '#dccb9a'); wear(w, h); });
+  cell('VALBRUME', 520, 120, (w, h) => { g.fillStyle = '#e4dfcd'; g.fillRect(0, 0, w, h); g.strokeStyle = '#26303c'; g.lineWidth = 8; g.strokeRect(8, 8, w - 16, h - 16); text('VALBRUME', w / 2, h / 2 + 4, 74, w - 50, '#26303c'); wear(w, h); }); cell('ARLON 38', 520, 110, (w, h) => { g.fillStyle = '#c9a94f'; g.fillRect(0, 0, w, h); text('← ARLON 38', w / 2, h / 2 + 4, 66, w - 50, '#1c1a16'); wear(w, h); });
+  cell('PLATE', 1100, 140, (w, h) => { const q = g.createLinearGradient(0, 0, 0, h); q.addColorStop(0, '#a98f58'); q.addColorStop(.5, '#cdb479'); q.addColorStop(1, '#8c7443'); g.fillStyle = q; g.fillRect(0, 0, w, h); g.strokeStyle = '#4a3a1e'; g.lineWidth = 4; g.strokeRect(10, 10, w - 20, h - 20); text('VALBRUME, NOVEMBRE 1944', w / 2, h / 2 + 4, 66, w - 80, '#3a2c14'); });
+  const P = [['CIRQUE', '#c9b27a', '#7a2a1e', 'CIRQUE', 'BELLINI'], ['BAL', '#b9c0b2', '#28404a', 'GRAND BAL', 'SAMEDI'], ['AVIS', '#d8d2be', '#1d1b18', 'AVIS', 'à la population'], ['SAVON', '#d3c49a', '#355040', 'SAVON', 'du Lion'], ['CINEMA', '#a89a80', '#3a2620', 'CINÉMA', 'REX']]; for (const [n, a, b, t, s] of P) cell(n, 260, 380, (w, h) => { g.fillStyle = a; g.fillRect(0, 0, w, h); if (n === 'AVIS') for (let i = 0; i < 13; i++) { g.fillStyle = '#5a564c'; g.fillRect(28, 165 + i * 15, w - 56 - rnd() * 60, 4); } else { g.fillStyle = b; g.beginPath(); g.ellipse(w / 2, h * .55, 78, 92, 0, 0, 7); g.fill(); g.fillStyle = a; g.beginPath(); g.ellipse(w / 2 + 14, h * .52, 40, 56, .3, 0, 7); g.fill(); } text(t, w / 2, 62, 54, w - 24, b); text(s, w / 2, n === 'AVIS' ? 118 : h - 40, 34, w - 30, b); wear(w, h, 380); });
+  cell('CLOCK', 380, 380, (w, h) => { g.translate(w / 2, h / 2); g.fillStyle = '#23262a'; g.fillRect(-w, -h, 2 * w, 2 * h); g.fillStyle = '#d3ccb8'; g.beginPath(); g.arc(0, 0, 176, 0, 7); g.fill(); g.fillStyle = '#1f1d1a'; for (let i = 0; i < 12; i++) { g.save(); g.rotate(i * PI / 6); g.fillRect(-7, -166, 14, i % 3 ? 30 : 48); g.restore(); } for (const [a, l, q] of [[4.6, 96, 14], [2.2, 146, 9]]) { g.save(); g.rotate(a); g.fillRect(-q / 2, -l, q, l + 24); g.restore(); } g.translate(-w / 2, -h / 2); wear(w, h, 160); });
+  const cd = document.createElement('canvas'), D = cd.width = cd.height = 1536, d = cd.getContext('2d'), sm = [['soot', 0, 0], ['blast', 512, 0], ['blastS', 0, 1024], ['pocks', 0, 512], ['peel', 512, 512]]; for (const [n, x, y] of sm) { ATLAS[n] = [x / D, y / D, 1 / 3, 1 / 3]; const im = d.createImageData(512, 512); for (let j = 0; j < 512; j++) for (let i = 0; i < 512; i++) { const u = i / 512, v = j / 512, k = (j * 512 + i) * 4, f = fbm(u * 6 + x, v * 5 + y), f2 = fbm(u * 26 + 3, v * 22 + x); let a = 0, c = [14, 12, 10]; if (n === 'soot') { const w = .31 + .17 * (1 - v) + (f - .5) * .3, s = clamp(1 - abs(u - .5) / w, 0, 1); a = s ** .8 * clamp(v * 1.5 + (f - .5) * 1.1, 0, 1) * clamp((1 - v) * 14, 0, 1) * (1 + .5 * f2); } else if (n.startsWith('blast')) { const r = hypot(u - .5, v - .5) * 2, q = r + (f - .5) * .55 + (f2 - .5) * .12; if (q < .74) { c = n === 'blastS' ? (f2 > .5 ? [150, 140, 118] : [126, 115, 95]) : f2 > .5 ? [92, 60, 46] : [112, 98, 82]; a = clamp((.74 - q) * 16, 0, .96); } else a = clamp((1.02 - q) * 1.5, 0, .5); a *= clamp((1 - r) * 5, 0, 1); } if (n === 'peel') { const r = hypot((u - .5) * 1.1, v - .5) * 2, q = r + (f - .5) * 1.5 + (f2 - .5) * .1, row = floor(v * 24), bx = u * 7.5 + (row & 1) * .5, gap = min(bx % 1, 1 - bx % 1) * 3.2 < .14 || (v * 24) % 1 < .14, b = .7 + .5 * hash(floor(bx), row); c = gap ? [104, 97, 86] : [96 * b, 66 * b, 52 * b]; if (q > .5) c = [70, 64, 56]; a = clamp((.55 - q) * 26, 0, .97); }
+ im.data.set([...c, clamp(a, 0, .94) * 255], k); } d.putImageData(im, x, y); }
+  for (const [n, x, y] of sm.filter(q => q[0] === 'pocks')) for (let i = 0, m = 30; i < m; i++) { const px = x + 60 + rnd() * 390, py = y + 70 + rnd() * 370, r = (n === 'pocks' ? 5 : 8) + rnd() ** 2 * 17; const lobe = (s, c) => { d.fillStyle = c; d.beginPath(); for (let q = 0; q < 11; q++) { const a = q / 11 * 6.283, l = r * s * (.75 + rnd() * .5); d.lineTo(px + cos(a) * l, py + sin(a) * l * .9); } d.fill(); }; lobe(1.5, 'rgba(196,186,166,.55)'); lobe(1, 'rgba(112,84,68,.95)'); lobe(.42, 'rgba(34,26,22,.95)'); }
+  const tex = (c, o) => Object.assign(new THREE.CanvasTexture(c), { colorSpace: THREE.SRGBColorSpace, anisotropy: 8 }, o); TONE.sign = dress(new THREE.MeshStandardMaterial({ map: tex(cv), roughness: .7, polygonOffset: true, polygonOffsetFactor: -1 }), { cut: 1 }); TONE.decal = dress(new THREE.MeshStandardMaterial({ map: tex(cd), roughness: 1, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), { cut: 1 });
+}
+const hang = () => { for (const [k, l] of Object.entries(PIC)) { const m = new THREE.Mesh(mergeGeometries(l), TONE[k]); m.receiveShadow = true; scene.add(m); } };
 const plan = new THREE.Group(), grid = new THREE.Group();
 function overlays() {
   const mat = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, side: 2, toneMapped: false }), us = mat('#3f86c9', .55), de = mat('#c9502f', .17);
@@ -330,18 +593,30 @@ function overlays() {
 const TAGS = [['교회', 3, 18, -27], ['중앙 광장', 5, .5, -8, 'min'], ['남쪽 대로', street(54), .5, 57], ['무너진 건물 1', -6, 11, 43, 'min'], ['무너진 건물 2', 11, 13, 19, 'min'], ['무너진 건물 3', 32, 14, -20, 'min'], ['서쪽 골목', -27, 1, 24, 'min'], ['동쪽 골목', 28.3, 1, 21, 'min'],
   ['1분대 12명', 1, 2.6, 31, 'us'], ['2분대 12명', 20, 2.6, 36.8, 'us'], ['3분대 12명', -26.8, 2.6, 41, 'us'], ['전차', 5.5, 3.6, 43.6, 'us'], ['소대 본부 5명', 7, 2.4, 52, 'us'], ['종탑 기관총', -13.5, 20, -23.4, 'de'], ['교회 앞 5명', 1, 2, -16, 'de'], ['2층 진지', -24.6, 6.4, -8.4, 'de'], ['2층 진지', 26, 6.4, 1, 'de']];
 
-/* ───────── 6. Camera, light, picture ───────── */
-const renderer = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: false, powerPreference: 'high-performance' }), camera = new THREE.PerspectiveCamera(FOV, 1, 1, 900);
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.info.autoReset = false; renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.6; scene.background = new THREE.Color('#74787b');
+/* ───────── 9. Camera, light, picture ───────── */
+const camera = new THREE.PerspectiveCamera(FOV, 1, 1, 900);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.info.autoReset = false; renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = 1.42; scene.background = new THREE.Color('#5a5f63');
 const VIEW = { far: { t: [4, -4, 5], fit: [176, 138], az: 20 }, mid: { t: [2.5, 1.5, 5], d: 132, az: 10 }, near: { t: [3.4, 1.1, 37.4], d: 30, az: 26 }, max: { t: [.5, .8, 28.9], d: 9, az: 48 } };
-let ctl, rt, gtao, out, spare, fly = null, W = 1, H = 1, dpr = min(devicePixelRatio, 2);
+let ctl, rt, gtao, out, spare, post, fly = null, W = 1, H = 1, dpr = min(devicePixelRatio, 2);
+// Mid-November afternoon after rain: sun 24° up in the south-west, cool open sky everywhere else.
+const SUN = V(sin(236 * PI / 180) * cos(24 * PI / 180), sin(24 * PI / 180), -cos(236 * PI / 180) * cos(24 * PI / 180));
 function lights() {
-  // Neutral white for now; only the direction is a proposal: mid-November afternoon, sun in the south-west
-  const az = 236 * PI / 180, el = 24 * PI / 180, s = new THREE.DirectionalLight('#fff', 3.4); s.position.set(sin(az) * cos(el), sin(el), -cos(az) * cos(el)).multiplyScalar(150); s.castShadow = true; s.shadow.mapSize.set(4096, 4096); Object.assign(s.shadow.camera, { left: -88, right: 88, top: 62, bottom: -62, near: 20, far: 300 }); s.shadow.bias = -.0004; s.shadow.normalBias = .06; scene.add(s, new THREE.HemisphereLight('#f2f5f8', '#8d8a85', 1.7));
+  const s = new THREE.DirectionalLight('#ffc78c', 8.4); s.position.copy(SUN).multiplyScalar(150); s.castShadow = true; s.shadow.mapSize.set(4096, 4096); Object.assign(s.shadow.camera, { left: -88, right: 88, top: 62, bottom: -62, near: 20, far: 300 }); s.shadow.bias = -.0003; s.shadow.normalBias = .05; s.shadow.radius = 2.2; scene.add(s, new THREE.HemisphereLight('#a9c4ea', '#5b5046', .6));
+  // The sky is only seen in reflections: puddles, glass and wet setts
+  const sky = new THREE.Scene(), pm = new THREE.PMREMGenerator(renderer); sky.add(new THREE.Mesh(new THREE.SphereGeometry(50, 48, 24), new THREE.ShaderMaterial({ side: 1, uniforms: { S: { value: SUN } }, vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: `varying vec3 d;uniform vec3 S;${NOISE}
+    void main(){vec3 v=normalize(d);float h=max(v.y,0.),s=max(dot(v,S),0.);vec3 c=mix(vec3(.60,.64,.68),vec3(.16,.25,.42),smoothstep(0.,.65,h));c+=vec3(1.,.58,.28)*(pow(s,6.)*1.1+pow(s,60.)*3.);vec2 q=v.xz/(h+.22);float k=smoothstep(.42,.72,fb(q*.06+.5,8.));c=mix(c,mix(vec3(.34,.36,.40),vec3(1.,.78,.58),pow(s,3.)),k*.75*smoothstep(.02,.2,h));if(v.y<0.)c=vec3(.13,.115,.10);gl_FragColor=vec4(c,1.);}` })));
+  scene.environment = pm.fromScene(sky, 0, .1, 100).texture; scene.environmentIntensity = .85;
 }
+// Haze lives only inside the diorama's own volume, so it looks the same at every zoom.
+const haze = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { tC: { value: null }, tD: { value: null }, inv: { value: new THREE.Matrix4() }, eye: { value: V() }, S: { value: SUN }, asp: { value: 1 } }, vertexShader: 'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: `varying vec2 v;uniform sampler2D tC,tD;uniform mat4 inv;uniform vec3 eye,S;uniform float asp;
+  void main(){vec3 c=texture2D(tC,v).rgb;float z=texture2D(tD,v).r;vec4 p=inv*vec4(v*2.-1.,z*2.-1.,1.);p/=p.w;vec3 d=p.xyz-eye;float L=length(d);d/=L;
+    if(z>=1.){float r=length((v-vec2(.5,.52))*vec2(asp,1.));c=mix(vec3(.115,.125,.135),vec3(.030,.034,.040),smoothstep(.1,1.05,r));}
+    vec3 a=(vec3(-60.,-.2,-60.)-eye)/d,b=(vec3(60.,26.,60.)-eye)/d,m=min(a,b),n=max(a,b);float t0=max(max(m.x,m.y),max(m.z,0.)),t1=min(min(n.x,n.y),min(n.z,L));
+    if(t1>t0&&z<1.){float s=0.,q=(t1-t0)/10.;for(int i=0;i<10;i++){vec3 w=eye+d*(t0+q*(float(i)+.5));s+=exp(-max(w.y,0.)/6.5)*q;}float f=1.-exp(-s*.0062),g=pow(max(dot(d,S)*.5+.5,0.),2.);c=mix(c,mix(vec3(.20,.245,.31),vec3(.62,.45,.31),g*.75+.12),f);}
+    float l=dot(c,vec3(.25,.65,.1));c=mix(vec3(l),c,.76);c=pow(max(c,0.)/.16,vec3(1.2))*.16;c*=1.-.26*smoothstep(.35,1.05,length((v-.5)*vec2(asp*.62,1.))*1.5);gl_FragColor=vec4(c,1.);}` }), hazeQuad = new FullScreenQuad(haze);
 function resize() {
   W = innerWidth; H = innerHeight; renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); const w = floor(W * dpr), h = floor(H * dpr); camera.aspect = W / H; camera.updateProjectionMatrix();
-  rt?.dispose(); rt?.depthTexture.dispose(); spare?.dispose(); rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4 }); rt.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); spare = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType });
+  rt?.dispose(); rt?.depthTexture.dispose(); spare?.dispose(); post?.dispose(); rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, samples: 4 }); rt.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); spare = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType }); post = spare.clone();
   if (!gtao) { gtao = new GTAOPass(scene, camera, w, h); gtao.updateGtaoMaterial({ radius: 1.6, distanceExponent: 1.4, thickness: 1.5, scale: 1.25, samples: 16, screenSpaceRadius: false }); gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 5, rings: 2, samples: 12 }); out = new OutputPass(); out.renderToScreen = true; }
   if (ctl) ctl.maxDistance = max(460, place(VIEW.far).p.distanceTo(V(...VIEW.far.t)) * 1.05);
   gtao.setSize(w, h); gtao.setGBuffer(rt.depthTexture, undefined);
@@ -357,7 +632,7 @@ function hud() {
   const d = camera.position.distanceTo(ctl.target), px = H / 2 / Math.tan(FOV * PI / 360) / d, n = [.5, 1, 2, 5, 10, 20, 50].findLast(m => m * px < 210) ?? .5; $('#scale i').style.width = n * px + 'px'; $('#scale span').textContent = n + ' m'; $('#cam').textContent = `화각 ${FOV}°, 내려다보는 각 ${Math.round(90 - ctl.getPolarAngle() * 180 / PI)}°, 거리 ${Math.round(d)} m`;
   const v = V(); for (const t of TAGS) { if (d > 600) { t.el.style.visibility = 'hidden'; continue; } v.set(t[1], t[2], t[3]).project(camera); const on = abs(v.x) < 1.05 && abs(v.y) < 1.05; t.el.style.visibility = on ? '' : 'hidden'; if (on) t.el.style.transform = `translate(${(v.x + 1) * W / 2}px,${(1 - v.y) * H / 2}px) translate(-50%,-100%)`; }
 }
-function draw() { renderer.info.reset(); renderer.setRenderTarget(rt); renderer.render(scene, camera); gtao.render(renderer, spare, rt, 0, false); out.render(renderer, null, spare, 0, false); hud(); }
+function draw() { renderer.info.reset(); renderer.setRenderTarget(rt); renderer.render(scene, camera); gtao.render(renderer, spare, rt, 0, false); const u = haze.uniforms; u.tC.value = spare.texture; u.tD.value = rt.depthTexture; u.inv.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse); u.eye.value.copy(camera.position); u.asp.value = W / H; renderer.setRenderTarget(post); hazeQuad.render(renderer); out.render(renderer, null, post, 0, false); hud(); }
 // Layout self-check: overlapping footprints, people or routes inside walls
 function check() {
   const bad = [], solid = [...BLD, { id: 'nave', p: CHURCH.nave }, { id: 'tower', p: CHURCH.tower }], shrink = p => grow(p, -.12), hit = (x, z) => solid.find(b => inside(shrink(b.p), x, z))?.id;
@@ -369,18 +644,19 @@ function check() {
   const S = g => { g.computeBoundingBox(); const b = g.boundingBox; return +(b.max.y - b.min.y).toFixed(2); }; return { bad, us: US.length, de: DE.length, tank: TANK.size, standing: S(mergeGeometries(soldier('stand', true))), calls: renderer.info.render.calls, tris: renderer.info.render.triangles };
 }
 
-/* ───────── 7. Start ───────── */
+/* ───────── 10. Start ───────── */
 function ui() {
   const c = renderer.domElement; for (const t of TAGS) { t.el = document.createElement('b'); t.el.textContent = t[0]; if (t[4]) t.el.className = t[4]; $('#tags').append(t.el); }
   addEventListener('resize', resize); for (const e of ['pointerdown', 'wheel']) c.addEventListener(e, () => fly = null, { passive: true }); document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => view(b.dataset.v));
   const flip = (id, f) => $(id).onclick = e => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', on); f(on); }; flip('#names', on => $('#tags').classList.toggle('off', !on)); flip('#plan', on => plan.visible = on); flip('#grid', on => grid.visible = on);
 }
 let last = 0; function loop(n) { requestAnimationFrame(loop); if (document.hidden) return; const dt = min(.05, (n - last) / 1000); last = n; step(dt); draw(); }
-function start() {
+const say = (t) => { $('#load p').textContent = t; return new Promise(r => setTimeout(r, 0)); };
+async function start() {
   if (!renderer.capabilities.isWebGL2) throw 0;
-  board(); BLD.forEach((b, i) => b.ruin ? ruin(b) : house(b, i)); church(); mounds(); props(); flush(); troops(); tank(); overlays(); lights();
-  ctl = new OrbitControls(camera, renderer.domElement); Object.assign(ctl, { enableDamping: !calm, dampingFactor: .08, minDistance: 9, maxDistance: 460, minPolarAngle: .2, maxPolarAngle: 1.36, zoomSpeed: .9, screenSpacePanning: false }); ui(); resize(); view('far', true); renderer.shadowMap.needsUpdate = true; step(0); draw(); $('#load').remove(); if (!self.__still) requestAnimationFrame(loop);
+  await Promise.race([document.fonts.load('700 40px "Playfair Display"', 'HÔTEL'), new Promise(r => setTimeout(r, 3000))]).catch(() => { }); await say('벽돌과 자갈을 굽는 중'); materials(); pictures(); parts(); await say('집을 짓는 중'); survey(); board(); BLD.forEach(b => b.ruin ? ruin(b) : house(b)); church(); await say('잔해를 쌓는 중'); rubble(); props(); flush(); hang(); troops(); tank(); overlays(); lights();
+  plan.visible = false; ctl = new OrbitControls(camera, renderer.domElement); Object.assign(ctl, { enableDamping: !calm, dampingFactor: .08, minDistance: 9, maxDistance: 460, minPolarAngle: .2, maxPolarAngle: 1.36, zoomSpeed: .9, screenSpacePanning: false }); ui(); resize(); view('far', true); await say('빛을 맞추는 중'); renderer.shadowMap.needsUpdate = true; step(0); draw(); $('#load').remove(); if (!self.__still) requestAnimationFrame(loop);
 }
 self.__town = { step, draw, view, check, camera, VIEW, plan, grid, get ctl() { return ctl; }, info: renderer.info };
-try { start(); } catch (e) { console.error(e); $('#load p').textContent = '3D 화면을 만들지 못했습니다. WebGL2를 지원하는 최신 브라우저에서 다시 열어 주세요.'; }
+start().catch(e => { console.error(e); $('#load p').textContent = '3D 화면을 만들지 못했습니다. WebGL2를 지원하는 최신 브라우저에서 다시 열어 주세요.'; });
 </script></body></html>
